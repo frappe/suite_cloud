@@ -8,10 +8,10 @@ from frappe.tests import IntegrationTestCase
 
 from suite_cloud.api import email as email_api
 from suite_cloud.api.tenant import InvalidInputError
-from suite_cloud.mail.tests.fixtures import make_owner
 from suite_cloud.suite_cloud.doctype.tenant_email import email_types, tenant_email
 from suite_cloud.suite_cloud.doctype.tenant_email.email_types import EMAIL_TYPES, InvalidEmailError
 from suite_cloud.suite_cloud.doctype.tenant_email.tenant_email import EmailNotConfiguredError
+from suite_cloud.tests.fixtures import make_owner
 from suite_cloud.utils import clear_config_cache
 
 ACCOUNT = "Suite Cloud Test Mail"

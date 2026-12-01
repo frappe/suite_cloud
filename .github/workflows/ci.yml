@@ -17,24 +17,19 @@ concurrency:
 jobs:
   tests:
     name: ${{ matrix.name }}
-    # Ubuntu 26.04 has no Python 3.8, which these tests need.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
 
-    # One runner per deployment type. Core covers what every hosted product shares (sites,
-    # zones, settings); each product's tests live in its own module folder and get a runner
-    # of their own, so a Cloud Meet leg is one more row here.
+    # One runner per tests folder.
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: Core
             tests: suite_cloud/tests
-          - name: Mail
-            tests: suite_cloud/mail/tests
+          - name: Mailroom
+            tests: suite_cloud/mailroom/tests
           - name: Hosting
             tests: suite_cloud/hosting/tests
-          - name: Telemetry
-            tests: suite_cloud/telemetry/tests
 
     services:
       redis-cache:
@@ -56,13 +51,6 @@ jobs:
     steps:
       - name: Clone
         uses: actions/checkout@v4
-
-      # What an Ubuntu 20.04 node has, for the test that the pinned Ansible still manages it. Set up
-      # before the bench's own Python so that `python` stays 3.14.
-      - name: Setup Python 3.8 (Ansible target)
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.8"
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -90,18 +78,6 @@ jobs:
           sudo apt update
           sudo apt-get install -y mariadb-client
 
-      # The delivery tests send mail through the release new clusters install. It is read from the
-      # app default (DEFAULT_CONFIG), so that moving the pin moves this with it.
-      - name: Install Stalwart (delivery tests)
-        if: matrix.name == 'Mail'
-        run: |
-          version="$(grep -oP '"stalwart_version": "\K[^"]+' suite_cloud/utils/__init__.py)"
-          test -n "$version"
-          archive="https://github.com/stalwartlabs/stalwart/releases/download/${version}/stalwart-x86_64-unknown-linux-gnu.tar.gz"
-          curl -fsSL "$archive" | sudo tar -xz -C /usr/local/bin stalwart
-          sudo chmod +x /usr/local/bin/stalwart  # the archive holds it without the execute bit
-          stalwart --version
-
       - name: Setup Bench
         run: |
           pip install frappe-bench
@@ -112,7 +88,6 @@ jobs:
       - name: Install Suite Cloud
         working-directory: /home/runner/frappe-bench
         run: |
-          bench get-app insights --branch develop --skip-assets  # required by suite_cloud
           bench get-app suite_cloud "$GITHUB_WORKSPACE" --skip-assets
           bench setup requirements --dev
           bench new-site --db-root-password root --admin-password admin test_site

@@ -145,7 +145,7 @@
    "fieldtype": "Select",
    "in_standard_filter": 1,
    "label": "Managed By Type",
-   "options": "\nStalwart Cluster\nStalwart Node\nEgress Gateway\nEgress IP Pool\nMail Domain\nSuite Site",
+   "options": "\nSuite Site",
    "read_only": 1,
    "set_only_once": 1
   },

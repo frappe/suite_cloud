@@ -19,6 +19,7 @@ from suite_cloud.hosting import (
     begin_step,
     checkpoint,
     commit,
+    mail,
     output_tail,
     progress,
     run_in_background,
@@ -28,12 +29,19 @@ from suite_cloud.hosting import (
 from suite_cloud.hosting.central import CentralUnavailableError
 from suite_cloud.hosting.central.pilot import PilotConflict, PilotNotReady, is_finished, task_id
 from suite_cloud.hosting.central.site import SiteUnavailableError
+from suite_cloud.mailroom import MailroomUnavailableError
+from suite_cloud.mailroom.tenants import ensure_mail_tenant
 from suite_cloud.suite_cloud.doctype.dns_record.dns_record import delete_managed_records
 from suite_cloud.utils import get_config, log_exception
 
 MAX_HOSTNAME_ATTEMPTS = 5
 INVITE_DAYS = 7
-WAITING_ERRORS = (PilotNotReady, SiteUnavailableError, CentralUnavailableError)
+WAITING_ERRORS = (
+    PilotNotReady,
+    SiteUnavailableError,
+    CentralUnavailableError,
+    MailroomUnavailableError,
+)
 NO_LETSENCRYPT_EMAIL = "The server has no Let's Encrypt email, so the site domain is skipped."
 
 
@@ -153,11 +161,12 @@ def configure(site) -> bool:
 
 
 def configure_suite(site, client) -> None:
-    tenant = frappe.get_doc("Suite Tenant", site.tenant)
-    push_tenant_credentials(client, tenant)
-    if tenant.stalwart_cluster:
-        client.set_single("Mail Settings", {"server_url": tenant.get_cluster().base_url})
-    # Suite's own check: the site pings Suite Cloud with what it was just given.
+    """The site gets the Suite Tenant's id and secret only. When they are saved, it checks them with
+    Suite Cloud and asks for its mail settings (``tenant.get_mail_settings``)."""
+
+    ensure_mail_tenant(site.tenant, site.region)
+    push_tenant_credentials(client, frappe.get_doc("Suite Tenant", site.tenant))
+    # Suite's own check, for credentials that did not change: it reads the mail settings again.
     client.run_doc_method("Suite Settings", "Suite Settings", "validate_suite_cloud_credentials")
 
 
@@ -336,9 +345,7 @@ def drop(site: str) -> None:
     checkpoint()
     try:
         drop_from_server(doc)
-        from suite_cloud.mail.tenancy import hosted_domain
-
-        hosted_domain.detach(doc)
+        mail.detach(doc)
         delete_managed_records("Suite Site", doc.name)
     except Exception as e:
         undo_step()

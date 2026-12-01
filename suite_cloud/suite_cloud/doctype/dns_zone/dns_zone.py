@@ -126,56 +126,6 @@ class DNSZone(Document):
             private_zone=bool(self.dns_provider_private_zone),
         )
 
-    def stalwart_dns_server(self) -> dict | None:
-        """The zone's provider as a Stalwart DnsServer variant, used for ACME DNS-01.
-
-        Field names follow stalw.art/docs/ref/object/dns-server; confirm the less common providers
-        with ``stalwart-cli describe DnsServer`` before relying on them.
-        """
-
-        if not self.dns_provider:
-            return None
-
-        def secret(field: str) -> dict | None:
-            # SecretKey fields are a union; a literal value is the "Value" variant.
-            value = password_or_none(self, field)
-            return {"@type": "Value", "secret": value} if value else None
-
-        base = {"description": f"suite-cloud-{self.domain_name}", "ttl": 300000}
-        match self.dns_provider:
-            case "Cloudflare":
-                return {**base, "@type": "Cloudflare", "secret": secret("dns_provider_token")}
-            case "AmazonRoute53":
-                return {
-                    **base,
-                    "@type": "Route53",
-                    "accessKeyId": self.dns_provider_access_key,
-                    "secretAccessKey": secret("dns_provider_access_secret"),
-                    "region": "us-east-1",
-                }
-            case "DigitalOcean":
-                return {**base, "@type": "DigitalOcean", "secret": secret("dns_provider_token")}
-            case "Hetzner":
-                return {**base, "@type": "Hetzner", "secret": secret("dns_provider_token")}
-            case "Linode":
-                return {**base, "@type": "Linode", "secret": secret("dns_provider_token")}
-            case "Namecheap":
-                return {
-                    **base,
-                    "@type": "Namecheap",
-                    "username": self.dns_provider_username,
-                    "apiKey": secret("dns_provider_token"),
-                    "clientIp": self.dns_provider_client_ip,
-                }
-            case "GoDaddy":
-                return {
-                    **base,
-                    "@type": "GoDaddy",
-                    "apiKey": self.dns_provider_key,
-                    "secret": secret("dns_provider_secret"),
-                }
-        return None
-
 
 def get_default_zone() -> str | None:
     """The zone flagged default, or the only enabled zone when there is exactly one."""

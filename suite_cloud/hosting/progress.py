@@ -1,4 +1,4 @@
-"""A Suite Tenant Request's steps, read from the records the request, its site and mail domain keep.
+"""A Suite Tenant Request's steps, read from the records the request, its tenant and its site keep.
 
 A step is done when its record says so (the site's ``virtual_machine``, the mail domain verified),
 so a retry, an undone step or the site domain running alongside mail needs no bookkeeping of its
@@ -45,9 +45,10 @@ class RequestState:
             )
         return frappe.get_doc("Suite Site", name) if name else None
 
-    @cached_property
-    def mail_domain(self):
-        return frappe.get_doc("Mail Domain", self.site.mail_domain)
+    @property
+    def has_mail_tenant(self) -> bool:
+        tenant = self.request.tenant
+        return bool(tenant and frappe.db.get_value("Suite Tenant", tenant, "mail_tenant"))
 
     def get_pool_reason(self) -> str | None:
         """The site was there before the request looked for one: no server or site was made for it."""
@@ -65,13 +66,6 @@ class RequestState:
     def get_site_domain_summary(self) -> str:
         row = self.site.get_domain(self.site.site_domain)
         return row.failure_reason if row.primary_skipped else self.site.site_domain
-
-    @property
-    def are_mail_records_published(self) -> bool:
-        records = {"managed_by_doctype": "Mail Domain", "managed_by": self.mail_domain.name}
-        return bool(frappe.db.exists("DNS Record", records)) and not frappe.db.exists(
-            "DNS Record", {**records, "is_verified": 0}
-        )
 
     def get_status(self, step: Step) -> tuple[str, str | None]:
         row = self.rows[step.key]
@@ -92,7 +86,7 @@ class RequestState:
     def get_waiting_reason(self, step: Step) -> str | None:
         if step.key == "verified":
             return _("Waiting for the code mailed to {0}.").format(self.request.email)
-        error = self.site.error if self.site else None
+        error = self.site.error if self.site else self.request.error
         if not error:
             return None
         # The site domain runs alongside mail: each shows only its own errors.
@@ -111,9 +105,9 @@ STEPS = (
     ),
     Step(
         "tenant",
-        "Creating the user and Suite Tenant",
+        "Creating the Suite Tenant and Mail Tenant",
         ("verified",),
-        lambda state: bool(state.request.tenant),
+        lambda state: state.has_mail_tenant,
         get_summary=lambda state: _("Label {0}").format(state.request.label),
     ),
     Step(
@@ -161,14 +155,14 @@ STEPS = (
         "mail_records",
         "Publishing the Mail Domain DNS records",
         ("mail_domain",),
-        lambda state: state.are_mail_records_published,
+        lambda state: bool(state.site.mail_records_published),
         follow_up="Mail",
     ),
     Step(
         "mail_verified",
         "Verifying the Mail Domain DNS records",
         ("mail_records",),
-        lambda state: state.mail_domain.is_live(),
+        lambda state: bool(state.site.mail_domain_verified),
         follow_up="Mail",
     ),
     Step(

@@ -7,9 +7,9 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from suite_cloud.hosting import domains, labels, sites
+from suite_cloud.addresses import validate_email_address
+from suite_cloud.hosting import domains, labels, mail, sites
 from suite_cloud.hosting.central import site as site_api
-from suite_cloud.mail.tenancy.addresses import validate_email_address
 from suite_cloud.utils import get_config
 
 
@@ -32,8 +32,9 @@ class SuiteSite(Document):
         error: DF.SmallText | None
         hostname: DF.Data | None
         label: DF.Data | None
-        mail_domain: DF.Link | None
+        mail_domain: DF.Data | None
         mail_domain_verified: DF.Check
+        mail_records_published: DF.Check
         owner_invite: DF.Data | None
         owner_invited_at: DF.Datetime | None
         pilot_task: DF.Data | None
@@ -114,7 +115,7 @@ class SuiteSite(Document):
         mail zone may move later."""
 
         if not (domain := self.mail_domain or labels.mail_domain(self.label)):
-            frappe.throw(_("Set the Tenant Mail Zone in Suite Cloud Settings."))
+            frappe.throw(_("Mailroom has no Tenant Mail Zone for the mail domain."))
         return validate_email_address(f"{labels.login_local_part(self.owner_email)}@{domain}")
 
     @property
@@ -136,11 +137,9 @@ class SuiteSite(Document):
         return bool(row and row.status == "Active" and (self.primary_domain or row.primary_skipped))
 
     def pending_follow_ups(self) -> list[tuple[str, object]]:
-        from suite_cloud.mail.tenancy import hosted_domain
-
         steps = []
         if not self.mail_domain_verified:
-            steps.append((_("Mail"), hosted_domain.ensure))
+            steps.append((_("Mail"), mail.ensure))
         elif not self.owner_invite:
             steps.append((_("Owner invite"), sites.invite_owner))
         if (

@@ -10,6 +10,7 @@ from suite_cloud.hosting.central import site as site_api
 from suite_cloud.hosting.labels import LabelNotAvailableError
 from suite_cloud.hosting.tests.fakes import PROXY_ZONE, REGION
 from suite_cloud.hosting.tests.fixtures import MAIL_ZONE, SITE_ZONE, HostingFixtures
+from suite_cloud.tests.fixtures import make_zone
 
 
 class TestSiteDomains(HostingFixtures, IntegrationTestCase):
@@ -187,6 +188,7 @@ class TestSharedZone(HostingFixtures, IntegrationTestCase):
     """Sites and mail in one zone: the mail domain takes acme, the site acme.sites."""
 
     def setUp(self) -> None:
+        make_zone(MAIL_ZONE, is_default=0, dns_provider="Cloudflare", dns_provider_token="token")
         self.setup_hosting(site_dns_zone=MAIL_ZONE, tenant_mail_zone=MAIL_ZONE)
         self.make_vm()
         self.tenant = self.make_hosted_tenant()

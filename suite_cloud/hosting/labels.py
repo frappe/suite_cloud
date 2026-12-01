@@ -12,8 +12,9 @@ import unicodedata
 import frappe
 from frappe import _
 
+from suite_cloud import mailroom
+from suite_cloud.addresses import DOMAIN_LABEL
 from suite_cloud.hosting import checkpoint
-from suite_cloud.mail.tenancy.addresses import DOMAIN_LABEL
 from suite_cloud.suite_cloud.doctype.dns_zone.dns_zone import relative_host
 from suite_cloud.utils import get_config
 
@@ -126,7 +127,7 @@ def reserve_label(request) -> str:
 def assert_label_available(
     label: str, request: str | None = None, tenant: str | None = None, holders: tuple = OPEN_STATUSES
 ) -> None:
-    """Free across sites, requests in ``holders``, clusters and both zones' records. A ``tenant``'s
+    """Free across sites, requests in ``holders``, the site zone's records and Mailroom. A ``tenant``'s
     own hosted mail domain, kept from a site it dropped, leaves the label free for that tenant."""
 
     if is_reserved(label) or is_taken(label, request, tenant, holders):
@@ -140,8 +141,6 @@ def is_reserved(label: str) -> bool:
 def is_taken(
     label: str, request: str | None, tenant: str | None = None, holders: tuple = OPEN_STATUSES
 ) -> bool:
-    if frappe.db.exists("Stalwart Cluster", {"label": label}):
-        return True
     if frappe.db.exists("Suite Site", {"label": label, "status": ["!=", "Dropped"]}):
         return True
     open_request = {"label": label, "status": ["in", list(holders)]}
@@ -149,19 +148,21 @@ def is_taken(
         open_request["name"] = ["!=", request]
     if frappe.db.exists("Suite Tenant Request", open_request):
         return True
-    for domain, zone in (
-        (site_domain(label), get_config("site_dns_zone")),
-        (mail_domain(label), get_config("tenant_mail_zone")),
-    ):
-        if domain and is_domain_held(domain, zone, tenant):
-            return True
-    return False
+    zone, domain = get_config("site_dns_zone"), site_domain(label)
+    if domain and has_records(zone, relative_host(domain, zone)):
+        return True
+    return is_taken_in_mailroom(label, tenant)  # last: it asks another server
 
 
-def is_domain_held(domain: str, zone: str, tenant: str | None) -> bool:
-    if tenant and frappe.db.exists("Mail Domain", {"name": domain, "tenant": tenant, "hosted": 1}):
-        return False  # the tenant's own, with its records
-    return bool(frappe.db.exists("Mail Domain", domain) or has_records(zone, relative_host(domain, zone)))
+def is_taken_in_mailroom(label: str, tenant: str | None) -> bool:
+    """By a mail domain, or by a cluster: a region's are labelled ``bom``, ``bom-2`` and so on, and
+    their zone may be the site zone."""
+
+    if re.sub(r"-\d+$", "", label) in mailroom.get_mail_region_codes():
+        return True
+    mail_tenant = tenant and frappe.db.get_value("Suite Tenant", tenant, "mail_tenant")
+    answer = mailroom.get_mailroom_client().check_hosted_domain(label, tenant=mail_tenant or None)
+    return not answer["is_available"]
 
 
 def has_records(zone: str, host: str) -> bool:

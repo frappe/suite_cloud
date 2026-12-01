@@ -5,38 +5,16 @@ from frappe.tests import IntegrationTestCase
 
 COMPOSITE_INDEXES = {
     "DNS Record": [("dns_zone", "host")],
-    "DMARC Report": [("tenant", "date_range_end")],
-    "TLS Report": [("tenant", "date_range_end")],
-    "Stalwart Node": [("cluster", "ipv4_address")],
-    "Egress Gateway": [("cluster", "ipv4_address")],
-    "Mailing List Recipient": [("email",), ("tenant", "mailing_list", "email")],
     "Suite Site": [("region", "status"), ("status",)],
     "Suite Tenant Request": [("status",), ("tenant",)],
-    "Server Alert": [("host_ip", "alert_type"), ("status",)],
     "Tenant Email": [("tenant", "sent_at")],
 }
 
-UNIQUE_INDEXES = {
-    "DMARC Report": [("cluster", "stalwart_id")],
-    "TLS Report": [("cluster", "stalwart_id")],
-    "Egress IP Pool Address": [("ip_address",)],
-    "Mail Address Alias": [("alias_email",)],
-    "Mail Send Usage": [("account", "date")],
-    "Mailing List Recipient": [("mailing_list", "email")],
-    "Stalwart Cluster": [("dns_zone", "label")],
-}
+UNIQUE_INDEXES = {}
 
 NAME_FIELDS = {
     "DNS Zone": "domain_name",
-    "Egress Gateway": "hostname",
-    "Mail Account": "email",
-    "Mail Domain": "domain_name",
-    "Mail Group": "email",
-    "Mail Region": "code",
-    "Mailing List": "email",
     "Region": "region",
-    "Stalwart Cluster": "hostname",
-    "Stalwart Node": "hostname",
 }
 
 

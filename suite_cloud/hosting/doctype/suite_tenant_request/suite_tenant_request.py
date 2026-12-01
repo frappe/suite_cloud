@@ -10,8 +10,20 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_to_date, cint, now, now_datetime
 
-from suite_cloud.hosting import begin_step, commit, labels, progress, run_in_background, sites, undo_step
-from suite_cloud.mail.tenancy.addresses import validate_email_address
+from suite_cloud.addresses import validate_email_address
+from suite_cloud.hosting import (
+    begin_step,
+    checkpoint,
+    commit,
+    labels,
+    progress,
+    run_in_background,
+    sites,
+    undo_step,
+)
+from suite_cloud.mailroom import MailroomUnavailableError
+from suite_cloud.mailroom.tenants import ensure_mail_tenant
+from suite_cloud.permissions import TENANT_ROLE
 from suite_cloud.utils import get_config, log_exception
 
 OTP_TTL = 600
@@ -74,10 +86,19 @@ class SuiteTenantRequest(Document):
             frappe.throw(_("Enter the name of the organization, e.g. the company or team."))
         if self.label:  # given: held from now on; otherwise made from the organization when processed
             self.label = labels.validate_label(self.label)
-            labels.assert_label_available(self.label)
+            self.validate_label()
         self.timezone = (self.timezone or "").strip() or None
         if "+" in self.email.split("@", 1)[0] and not cint(get_config("allow_subaddressed_signups")):
             frappe.throw(_("{0} is a sub-address; sign up with the address itself.").format(self.email))
+
+    def validate_label(self) -> None:
+        """Mailroom is asked last, and an outage does not stop a signup: the label is checked again
+        when the request is processed."""
+
+        try:
+            labels.assert_label_available(self.label)
+        except MailroomUnavailableError:
+            pass
 
     def after_insert(self) -> None:
         """A signup proves its email with a code; an operator's request is taken on their word."""
@@ -159,7 +180,8 @@ def enqueue_processing(request: str) -> None:
 
 
 def process_request(request: str) -> None:
-    """User, then tenant, then a claimed site; the site's own job completes the request."""
+    """User, tenant, Mail Tenant, then a claimed site; the site's own job completes the request.
+    While Mailroom is unavailable the request waits, and ``resume_requests`` comes back to it."""
 
     doc = frappe.get_doc("Suite Tenant Request", request, for_update=True)
     if doc.status not in ("Verified", "Processing") or doc.suite_site:
@@ -170,12 +192,17 @@ def process_request(request: str) -> None:
 
         region = capacity.assert_region_enabled(get_config("default_region"))
         labels.reserve_label(doc)
-        tenant = doc.tenant or ensure_tenant(doc, ensure_user(doc), region)
+        tenant = doc.tenant or ensure_tenant(doc, ensure_user(doc))
         # Linked before the site is claimed: the site's job finds the request through the tenant.
-        doc.db_set({"tenant": tenant, "status": "Processing"})
+        doc.db_set({"tenant": tenant, "status": "Processing", "error": None})
+        checkpoint()  # a tenant that is rolled back would leave its Mail Tenant behind
+        ensure_mail_tenant(tenant, region)
         progress.sync(doc)  # the claim's start tells a pooled site from one made for the request
         site = capacity.claim_site(tenant, doc.label, region)
         frappe.db.set_value("Suite Tenant Request", doc.name, "suite_site", site)
+    except MailroomUnavailableError as e:
+        undo_step()
+        frappe.get_doc("Suite Tenant Request", request).db_set("error", _("Waiting: {0}").format(e))
     except Exception as e:
         undo_step()
         log_exception(f"Signup {request} failed", doc)
@@ -204,8 +231,6 @@ def resume_requests() -> None:
 def ensure_user(request) -> str:
     """The signing-up user, as a Website User holding the Suite Tenant role."""
 
-    from suite_cloud.mail.tenancy.permissions import TENANT_ROLE
-
     if frappe.db.exists("User", request.email):
         user = frappe.get_doc("User", request.email)
         if TENANT_ROLE not in {row.role for row in user.roles}:
@@ -228,7 +253,7 @@ def ensure_user(request) -> str:
     return user.name
 
 
-def ensure_tenant(request, user: str, region: str) -> str:
+def ensure_tenant(request, user: str) -> str:
     tenant = frappe.get_doc(
         {
             "doctype": "Suite Tenant",
@@ -237,7 +262,6 @@ def ensure_tenant(request, user: str, region: str) -> str:
             "user": user,
         }
     )
-    tenant.flags.region = region
     tenant.insert(ignore_permissions=True)
     return tenant.name
 

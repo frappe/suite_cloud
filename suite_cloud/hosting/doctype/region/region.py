@@ -5,7 +5,9 @@ import frappe
 from frappe.model.document import Document
 from frappe.utils import cint, now
 
+from suite_cloud import mailroom
 from suite_cloud.hosting import central
+from suite_cloud.mailroom import MailroomError
 
 SYNCED_FIELDS = ("display_name", "provider", "country_code", "status")
 
@@ -23,7 +25,7 @@ class Region(Document):
         display_name: DF.Data | None
         enabled: DF.Check
         last_synced_at: DF.Datetime | None
-        mail_region: DF.Link | None
+        mail_region: DF.Autocomplete | None
         provider: DF.Data | None
         proxy_zone: DF.Data | None
         reachable: DF.Check
@@ -33,6 +35,18 @@ class Region(Document):
 
     def validate(self) -> None:
         self.proxy_zone = (self.proxy_zone or "").strip().lower().strip(".") or None
+
+
+@frappe.whitelist()
+def get_mail_regions() -> list[dict]:
+    """``[{value: code, label}]`` for the Mail Region picker."""
+
+    frappe.only_for("System Manager")
+    try:
+        regions = mailroom.get_mailroom_client().list_mail_regions()
+    except MailroomError as e:
+        frappe.throw(str(e))
+    return [{"value": r["code"], "label": f"{r['title']} ({r['code']})"} for r in regions]
 
 
 def sync_regions() -> int:

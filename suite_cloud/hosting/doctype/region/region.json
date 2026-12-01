@@ -100,16 +100,15 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Mail cluster region for the tenants placed here. Blank uses the default cluster.",
+   "description": "Mailroom region for the mail of the tenants placed here. Blank uses Mailroom's default cluster.",
    "fieldname": "mail_region",
-   "fieldtype": "Link",
-   "label": "Mail Region",
-   "options": "Mail Region"
+   "fieldtype": "Autocomplete",
+   "label": "Mail Region"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-28 18:40:27.034609",
+ "modified": "2026-12-01 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Hosting",
  "name": "Region",

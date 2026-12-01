@@ -1,188 +1,171 @@
+"""How signups and sites use Mailroom: in the right order, once, and through its outages."""
+
 from unittest.mock import patch
 
 import frappe
+from frappe.tests import IntegrationTestCase
 
-from suite_cloud.api.mail import domains as domains_api
-from suite_cloud.hosting import capacity, labels, progress
+from suite_cloud.hosting import capacity, labels, sites
+from suite_cloud.hosting.doctype.suite_tenant_request import suite_tenant_request
 from suite_cloud.hosting.labels import LabelNotAvailableError
 from suite_cloud.hosting.tests.fakes import REGION
 from suite_cloud.hosting.tests.fixtures import MAIL_ZONE, HostingFixtures
-from suite_cloud.mail.tenancy import hosted_domain
-from suite_cloud.mail.tenancy.hosted_domain import HostedObjectError
-from suite_cloud.mail.tests.test_tenancy import TenancyTestCase
+from suite_cloud.mailroom import MailroomRejectedError
 
 DOMAIN = f"acme.{MAIL_ZONE}"
+EMAIL = "mail-signup@frappe.test"
 
 
-class TestHostedMail(HostingFixtures, TenancyTestCase):
+class TestHostedMail(HostingFixtures, IntegrationTestCase):
     def setUp(self) -> None:
-        super().setUp()
-        self.setup_hosting(real_mail=True, site_dns_zone=None)  # the site domain has its own tests
-        self.vm = self.make_vm()
+        self.setup_hosting(site_dns_zone=None)  # the site domain has its own tests
+        self.make_vm()
+        self.tenant = self.make_hosted_tenant()
+        frappe.db.delete("Suite Tenant", {"user": EMAIL})
 
     def claim(self):
         return self.site(capacity.claim_site(self.tenant.name, "acme", REGION))
 
-    def test_the_tenant_gets_a_live_mail_domain_and_no_account_of_the_sites_own(self) -> None:
-        site = self.claim()
+    def request(self, **values):
+        values = {"email": EMAIL, "full_name": "Ada Lovelace", "organization": "Acme", **values}
+        request = frappe.get_doc({"doctype": "Suite Tenant Request", **values}).insert()
+        return frappe.get_doc("Suite Tenant Request", request.name)
 
-        self.assertEqual((site.mail_domain, site.mail_domain_verified), (DOMAIN, 1))
-        domain = frappe.get_doc("Mail Domain", DOMAIN)
-        self.assertTrue(domain.hosted and domain.is_live())
-        # The site sends through Suite Cloud: it has no mailbox or Email Account of its own.
-        self.assertFalse(frappe.db.exists("Mail Account", {"domain": DOMAIN}))
-        self.assertFalse([key for key in self.site_api.docs if key[0] == "Email Account"])
+    def test_the_mail_tenant_comes_before_the_site(self) -> None:
+        def claim_site(tenant: str, label: str, region: str) -> str:
+            self.assertTrue(frappe.db.get_value("Suite Tenant", tenant, "mail_tenant"))
+            return original(tenant, label, region)
 
-    def test_a_request_shows_every_step_to_the_owner_invite(self) -> None:
-        values = {
-            "email": "progress@frappe.test",
-            "full_name": "John Doe",
-            "organization": "Acme",
-            "label": "acme",
-        }
-        request = frappe.get_doc({"doctype": "Suite Tenant Request", **values})
-        request.flags.verify_by_otp = True  # not processed: the test claims the site for the tenant
-        request.insert()
-        request.db_set({"status": "Processing", "tenant": self.tenant.name})
-        progress.sync(request)
+        original = capacity.claim_site
+        with patch.object(capacity, "claim_site", claim_site):
+            request = self.request()
+        self.assertEqual((request.status, request.error), ("Completed", None))
+        (created,) = (call[1] for call in self.mailroom.calls if call[0] == "create_tenant")
+        self.assertEqual((created["reference"], created["mail_region"]), (request.tenant, "blr"))
+        tenant = frappe.get_doc("Suite Tenant", request.tenant)
+        secret = self.mailroom.tenants[tenant.mail_tenant]["secret"]
+        self.assertEqual(tenant.get_password("mail_tenant_secret"), secret)
 
-        with patch("frappe.publish_realtime") as publish:
-            site = self.claim()
+    def test_the_site_gets_only_the_suite_tenant_s_credentials(self) -> None:
+        self.claim()
+        settings = self.site_api.singles["Suite Settings"]
+        self.assertEqual(settings["suite_cloud_tenant"], self.tenant.name)
+        self.assertNotIn("Mail Settings", self.site_api.singles)
+        mail_tenant = self.mailroom.tenants[
+            frappe.db.get_value("Suite Tenant", self.tenant.name, "mail_tenant")
+        ]
+        self.assertNotIn(mail_tenant["secret"], str(self.site_api.singles))
 
-        request.reload()
-        self.assertEqual(request.status, "Completed")
+    def test_every_step_completes_with_the_owner_invited(self) -> None:
+        request = self.request(label="acme")
         statuses = {row.step: row.status for row in request.steps}
-        self.assertEqual(statuses.pop("site_domain"), "Skipped")  # no site DNS zone here
+        self.assertEqual((statuses.pop("verified"), statuses.pop("site_domain")), ("Skipped", "Skipped"))
         self.assertEqual(set(statuses.values()), {"Completed"})
-        details = {row.step: row.detail for row in request.steps}
-        self.assertEqual(details["mail_domain"], DOMAIN)
-        self.assertEqual(details["invite"], site.login_email)
-        self.assertGreaterEqual(request.processing_time, 0)  # set once the last step completed
-        reports = [call.args[1] for call in publish.call_args_list if call.args[0] == progress.EVENT]
-        self.assertEqual((reports[-1]["progress"], reports[-1]["total"]), (13, 13))
-
-    def test_the_owner_is_invited_once_the_domain_is_live(self) -> None:
-        self.tenant.db_set("max_accounts", 1)
-        self.make_domain()
-        self.make_account("someone@acme.com")  # the tenant's one account: the site takes none
-        site = self.claim()
-
+        site = self.site(request.suite_site)
+        self.assertEqual(
+            (site.mail_domain, site.mail_records_published, site.mail_domain_verified), (DOMAIN, 1, 1)
+        )
         (invite,) = self.site_api.invites()
-        self.assertEqual(invite["account"], f"owner@{DOMAIN}")
-        self.assertEqual(site.owner_invite, invite["name"])
+        self.assertEqual(invite["account"], f"mail-signup@{DOMAIN}")
 
-    def test_the_domain_is_checked_only_once_the_provider_has_its_records(self) -> None:
-        with (
-            patch(
-                "suite_cloud.suite_cloud.doctype.dns_record.dns_record.get_dns_provider", return_value=None
-            ),
-            patch("suite_cloud.mail.doctype.mail_domain.mail_domain.MailDomain.verify_dns_records") as verify,
-        ):
-            site = self.claim()
+    def test_a_signup_waits_for_mailroom_and_then_goes_on(self) -> None:
+        self.mailroom.down = True
+        for label in ("acme", None):  # a given label is checked again later
+            frappe.db.delete("Suite Tenant Request", {"email": EMAIL})
+            with self.subTest(label=label):
+                request = self.request(label=label)
+                self.assertIn(request.status, ("Verified", "Processing"))
+                self.assertIn("Waiting: down", request.error)
+                self.assertFalse(request.suite_site)
+        frappe.db.set_value(
+            "Suite Tenant Request", request.name, "modified", "2026-01-01", update_modified=False
+        )
+        self.mailroom.down = False
+        suite_tenant_request.resume_requests()
+        request.reload()
+        self.assertEqual((request.status, request.error), ("Completed", None))
 
-        self.assertEqual(site.mail_domain, DOMAIN)  # created and its records queued
-        verify.assert_not_called()  # resolvers asked now would cache the absence
-        self.assertFalse(site.mail_domain_verified)
+    def test_a_lost_answer_leads_to_the_same_mail_tenant(self) -> None:
+        original = self.mailroom.create_tenant
+
+        def lose_the_answer(*args, **kwargs):
+            original(*args, **kwargs)
+            self.mailroom.create_tenant = original
+            self.mailroom.called("lost")
+            from suite_cloud.mailroom import MailroomUnavailableError
+
+            raise MailroomUnavailableError("timed out")
+
+        self.mailroom.create_tenant = lose_the_answer
+        request = self.request()
+        self.assertEqual((request.status, request.suite_site), ("Processing", None))
+        first = request.tenant
+        self.assertTrue(first)  # kept, so the next call has the same reference
+        suite_tenant_request.process_request(request.name)
+        request.reload()
+        self.assertEqual((request.status, request.tenant), ("Completed", first))
+        self.assertEqual([t["reference"] for t in self.mailroom.tenants.values()], [first])
+        tenant = frappe.get_doc("Suite Tenant", first)
+        self.assertEqual(
+            tenant.get_password("mail_tenant_secret"),
+            self.mailroom.tenants[tenant.mail_tenant]["secret"],
+        )
+
+    def test_a_site_waits_for_mailroom_before_it_is_set_up(self) -> None:
+        self.mailroom.down = True
+        site = self.claim()
+        self.assertEqual((site.status, site.suite_configured), ("Configuring", 0))
+        self.assertIn("Waiting: down", site.error)
+        self.assertNotIn("Suite Settings", self.site_api.singles)
+        self.mailroom.down = False
+        sites.provision(site.name)
+        self.assertEqual(self.site(site.name).status, "Active")
+
+    def test_the_owner_is_invited_only_once_the_domain_is_live(self) -> None:
+        self.mailroom.records_published = False
+        site = self.claim()
+        self.assertEqual(
+            (site.status, site.mail_domain, site.mail_records_published, site.mail_domain_verified),
+            ("Active", DOMAIN, 0, 0),
+        )
         self.assertFalse(self.site_api.invites())
+        self.mailroom.records_published, self.mailroom.resolves = True, False
+        sites.provision(site.name)
+        site = self.site(site.name)
+        self.assertEqual((site.mail_records_published, site.mail_domain_verified), (1, 0))
+        self.assertFalse(self.site_api.invites())
+        self.mailroom.resolves = True
+        sites.provision(site.name)
+        self.assertEqual(len(self.site_api.invites()), 1)
+        self.assertEqual(self.mailroom.names().count("create_hosted_domain"), 1)
 
-    def test_the_domain_records_are_published_in_the_mail_zone(self) -> None:
+    def test_a_dropped_site_leaves_the_domain_for_the_tenant_s_next_one(self) -> None:
         site = self.claim()
-
-        rows = frappe.get_all(
-            "DNS Record",
-            {"managed_by_doctype": "Mail Domain", "managed_by": site.mail_domain},
-            ["host", "type", "category"],
-        )
-        self.assertIn(("acme", "MX", "Other"), {(r.host, r.type, r.category) for r in rows})
-        self.assertIn(("acme", "TXT", "SPF"), {(r.host, r.type, r.category) for r in rows})
-        self.assertIn("_dmarc.acme", {r.host for r in rows})
-        self.assertTrue(any(r.host.endswith("._domainkey.acme") for r in rows))
-        self.assertFalse(any(r.host.startswith("_imaps") for r in rows))  # SRV has no DNS Record type
-
-    def test_changed_records_are_published_again(self) -> None:
-        self.claim()
-        domain = frappe.get_doc("Mail Domain", DOMAIN)
-        row = next(row for row in domain.dns_rows() if "_domainkey" in row.host)
-        row.value = "v=DKIM1; k=ed25519; p=replaced"
-
-        domain.save_records()  # as replace_dkim_keys and refresh_dns_records do
-
-        self.assertTrue(
-            frappe.db.exists("DNS Record", {"managed_by": DOMAIN, "value": ["like", "%p=replaced"]})
-        )
-
-    def test_a_domain_keeps_its_zone_after_the_mail_zone_moves(self) -> None:
-        from suite_cloud.tests.fixtures import make_zone
-
-        self.claim()
-        make_zone("moved.test", is_default=0, dns_provider="Cloudflare", dns_provider_token="token")
-        self.addCleanup(self.set_setting, "tenant_mail_zone", MAIL_ZONE)
-        self.set_setting("tenant_mail_zone", "moved.test")
-
-        frappe.get_doc("Mail Domain", DOMAIN).save_records()
-
-        zones = frappe.get_all("DNS Record", {"managed_by": DOMAIN}, pluck="dns_zone", distinct=True)
-        self.assertEqual(zones, [MAIL_ZONE])
-
-    def test_drop_site_keeps_the_tenants_mail_domain_and_mailboxes(self) -> None:
-        site = self.claim()
-        self.make_account(f"owner@{DOMAIN}")  # the owner accepted the invite
-
         self.site(site.name).drop_site()
-
         site = self.site(site.name)
         self.assertEqual((site.status, site.error), ("Dropped", None))
-        self.assertFalse(site.mail_domain or site.mail_domain_verified)
-        self.assertTrue(frappe.db.exists("Mail Account", f"owner@{DOMAIN}"))
-        self.assertTrue(frappe.db.exists("Mail Domain", DOMAIN))
-        self.assertTrue(frappe.db.exists("DNS Record", {"managed_by": DOMAIN}))
-
-    def test_the_tenants_next_site_takes_its_kept_domain_back(self) -> None:
-        self.site(self.claim().name).drop_site()
+        self.assertFalse(site.mail_domain or site.mail_domain_verified or site.mail_records_published)
+        self.assertIn(DOMAIN, self.mailroom.domains)
         self.assertRaises(LabelNotAvailableError, labels.assert_label_available, "acme")  # anyone else
 
         name = frappe.get_doc("Suite Tenant", self.tenant.name).create_hosted_site("acme")
-
         site = self.site(name)
         self.assertEqual((site.mail_domain, site.mail_domain_verified), (DOMAIN, 1))
 
-    def test_a_hosted_domain_must_be_one_label_of_the_tenants_site(self) -> None:
-        self.claim()
+    def test_labels_taken_in_mailroom_or_by_its_clusters_are_refused(self) -> None:
+        self.mailroom.taken.add("globex")
+        for label in ("globex", "blr", "blr-2"):
+            with self.subTest(label):
+                self.assertRaises(LabelNotAvailableError, labels.assert_label_available, label)
+        labels.assert_label_available("blr-east")
+        self.assertEqual(self.mailroom.names().count("list_mail_regions"), 1)  # cached
+        self.assertEqual(labels.generate_label("Globex Inc."), "globex-2")
 
-        for name in (f"a.b.{MAIL_ZONE}", f"other.{MAIL_ZONE}", "acme.example.com"):
-            with self.subTest(name):
-                doc = frappe.get_doc(
-                    {"doctype": "Mail Domain", "domain_name": name, "tenant": self.tenant.name, "hosted": 1}
-                )
-                self.assertRaises(frappe.ValidationError, doc.insert)
-
-    def test_a_plain_domain_under_the_mail_zone_stays_reserved(self) -> None:
-        doc = frappe.get_doc(
-            {"doctype": "Mail Domain", "domain_name": f"other.{MAIL_ZONE}", "tenant": self.tenant.name}
-        )
-        self.assertRaisesRegex(frappe.ValidationError, "belongs to the mail service", doc.insert)
-
-    def test_the_tenant_api_cannot_change_the_hosted_domain(self) -> None:
-        self.claim()
-        self.act_as_tenant()
-
-        self.assertRaises(HostedObjectError, domains_api.update_domain, DOMAIN, description="x")
-        self.assertRaises(HostedObjectError, domains_api.delete_domain, DOMAIN)
-
-    def test_record_rows_map_hosts_to_the_zone(self) -> None:
-        site = self.claim()
-        rows = hosted_domain.record_rows(frappe.get_doc("Mail Domain", site.mail_domain), MAIL_ZONE)
-        self.assertTrue(all(row["dns_zone"] == MAIL_ZONE for row in rows))
-        self.assertNotIn("SRV", {row["type"] for row in rows})
-
-    def act_as_tenant(self) -> None:
-        frappe.local.suite_tenant = None
-        frappe.set_user(self.tenant.user)
-        frappe.utils.set_request(headers={"Authorization": f"Tenant {self.tenant.name}:any"})
-        frappe.local.form_dict = frappe._dict()
-        self.addCleanup(self.reset_session)
-
-    def reset_session(self) -> None:
-        frappe.local.suite_tenant = None
-        frappe.local.request = None
-        frappe.set_user("Administrator")
+    def test_the_desk_says_why_mailroom_did_not_take_it(self) -> None:
+        self.mailroom.down = True
+        self.assertRaisesRegex(frappe.ValidationError, "down", self.tenant.create_hosted_site, "acme")
+        self.assertFalse(frappe.db.exists("Suite Site", {"tenant": self.tenant.name}))
+        self.mailroom.down = False
+        refusal = MailroomRejectedError("Bad region.", "ValidationError", 422)
+        with patch.object(self.mailroom, "create_tenant", side_effect=refusal):
+            self.assertRaisesRegex(frappe.ValidationError, "Bad region", self.tenant.create_mail_tenant)

@@ -1,9 +1,8 @@
-"""Tenant-facing API: what a tenant may do with its own slice of the directory.
+"""Tenant-facing API: what a tenant may read and change about itself.
 
 The tenant sends ``Authorization: Tenant <id>:<secret>``; the ``authenticate`` auth hook checks
 the secret and runs the request as the tenant's owner. Every endpoint then resolves the calling
-tenant from the id in the header and only ever touches documents owned by that tenant. Objects
-of other tenants are reported as missing, never as forbidden.
+tenant from the id in the header and only ever touches that tenant.
 """
 
 import functools
@@ -21,25 +20,11 @@ from frappe.query_builder.functions import Count
 from frappe.utils import cint, get_datetime, sbool
 from frappe.utils.password import get_decrypted_password
 
-from suite_cloud.mail.doctype.mail_send_usage.mail_send_usage import tenant_usage_by_month
-from suite_cloud.mail.stalwart.errors import (
-    StalwartError,
-    StalwartRejectedError,
-    StalwartUnauthorizedError,
-    StalwartUnavailableError,
-)
-from suite_cloud.mail.tenancy.addresses import NOUNS
-
 API_PATHS = ("/api/v2/method/suite_cloud.api.", "/api/method/suite_cloud.api.")
 ERROR_KEYS = ("type", "message", "exception")
 
-OWNED_DOCTYPES = {"Mail Domain", "Mail Account", "Mail Group", "Mailing List"}
 MANAGER_ROLES = ("System Manager",)
 RATE_LIMIT = 300  # requests per tenant per minute
-ALIAS_CAP = 100  # aliases on one object; more than that is a list, not an account
-MEMBERSHIP_CAP = 500  # groups or members named in one request
-RECIPIENT_BATCH = 5000  # recipients added or removed in one request
-SEND_USAGE_MONTHS_CAP = 24
 
 
 class TenantAuthError(frappe.AuthenticationError):
@@ -54,38 +39,10 @@ class TenantAddressError(frappe.PermissionError):
     """The secret is valid but the request did not come from one of the tenant's allowed addresses."""
 
 
-class SendLimitsNotAllowedError(frappe.PermissionError):
-    """The call carries a send limit, which an operator has not allowed this tenant to set."""
-
-
 class InvalidInputError(frappe.ValidationError):
     """The request itself is malformed: a value the API could not even parse."""
 
     http_status_code = 400
-
-
-class ClusterRejectedError(frappe.ValidationError):
-    """Stalwart refused the change; its description is safe to show the caller."""
-
-    http_status_code = 422
-
-
-class ClusterUnavailableError(frappe.ValidationError):
-    """The mail server could not be reached; the same request can be tried again."""
-
-    http_status_code = 503
-
-
-class ClusterFailedError(frappe.ValidationError):
-    """The mail server failed in a way the caller cannot fix; the detail goes to the Error Log."""
-
-    http_status_code = 502
-
-
-class ClusterMisconfiguredError(frappe.ValidationError):
-    """Suite Cloud's own credentials for the cluster are wrong: an operator problem."""
-
-    http_status_code = 502
 
 
 def current_tenant():
@@ -230,17 +187,6 @@ def tenant_api(fn: Callable) -> Callable:
     return wrapper
 
 
-def mail_api(fn: Callable) -> Callable:
-    """A ``tenant_api`` for the mail endpoints: a tenant without a Stalwart cluster has no mail to act on."""
-
-    @functools.wraps(fn)
-    def wrapper(*args, **kwargs):
-        current_tenant().assert_mail_configured()
-        return fn(*args, **kwargs)
-
-    return tenant_api(wrapper)
-
-
 def assert_arguments(fn: Callable, args: tuple, kwargs: dict) -> None:
     """A required parameter the request left out is a 400 that names it, not Python's TypeError."""
 
@@ -252,32 +198,11 @@ def assert_arguments(fn: Callable, args: tuple, kwargs: dict) -> None:
 
 @contextmanager
 def api_errors():
-    """The mail server's refusals become 422, its outages 503 and its other failures 502. A refusal
-    of Suite Cloud's own leaves as 422 too: Frappe's 417 for a validation error means nothing to a
-    REST client."""
+    """A refusal of Suite Cloud's own leaves as 422: Frappe's 417 for a validation error means
+    nothing to a REST client."""
 
     try:
         yield
-    except StalwartRejectedError as e:
-        reason = e.description or e.error_type or _("no reason was given")
-        frappe.throw(_("The mail server did not accept the change: {0}").format(reason), ClusterRejectedError)
-    except StalwartUnavailableError:
-        frappe.throw(
-            _("The mail server is not reachable right now. Try again in a few minutes."),
-            ClusterUnavailableError,
-        )
-    except StalwartUnauthorizedError as e:
-        frappe.log_error(title="[Suite Cloud] Cluster credentials rejected", message=str(e))
-        frappe.throw(
-            _("The mail server did not accept Suite Cloud's credentials. Contact the Suite Cloud operators."),
-            ClusterMisconfiguredError,
-        )
-    except StalwartError as e:
-        frappe.log_error(title="[Suite Cloud] Cluster call failed", message=str(e))
-        frappe.throw(
-            _("The mail server could not complete the change. Contact the Suite Cloud operators."),
-            ClusterFailedError,
-        )
     except frappe.ValidationError as e:
         if e.http_status_code == 417:
             e.http_status_code = 422
@@ -297,176 +222,21 @@ def trim_errors(response, request) -> None:
     response.set_data(json.dumps(body))
 
 
-def normalize_name(name: str | None) -> str:
-    """A domain or address the way it is stored: lowercase, the domain part IDNA-encoded."""
-
-    name = (name or "").strip().lower()
-    local, at, domain = name.rpartition("@")
-    try:
-        domain = domain.encode("idna").decode()
-    except UnicodeError:
-        pass  # a bad domain simply does not match anything
-    return f"{local}@{domain}" if at else domain
-
-
-def owned(doctype: str, name: str, for_update: bool = False):
-    """Loads one of the tenant's documents; anything else is a 404.
-
-    ``for_update`` locks the row until the request commits, for read-modify-write changes such
-    as adding one alias, so two concurrent edits cannot drop each other's rows.
-    """
-
-    tenant = current_tenant()
-    if doctype not in OWNED_DOCTYPES:
-        raise ValueError(doctype)
-
-    name = normalize_name(name)
-    doc = None
-    if name and frappe.db.exists(doctype, name):
-        doc = frappe.get_doc(doctype, name, for_update=for_update)
-    if doc is None or doc.tenant != tenant.name:
-        frappe.throw(
-            _("{0} {1} was not found.").format(_(NOUNS[doctype]).capitalize(), name), frappe.DoesNotExistError
-        )
-    return doc
-
-
-def visible(doctype: str, filters: dict | None = None) -> dict:
-    """The tenant's own rows."""
-
-    return {"tenant": current_tenant().name, **(filters or {})}
-
-
-def owned_names(doctype: str, filters: dict | None = None, **kwargs) -> list[str]:
-    filters = visible(doctype, filters)
-    return frappe.get_all(doctype, filters=filters, pluck="name", order_by="name asc", **kwargs)
-
-
-def owned_page(
-    doctype: str,
-    search: str | None,
-    start: Any,
-    limit: Any,
-    cap: int,
-    search_fields: tuple[str, ...] = ("name", "description"),
-    filters: dict | None = None,
-    order_by: str = "name asc",
-) -> tuple[list[str], int]:
-    """One page of the tenant's document names by name, plus how many match in all."""
-
-    filters = visible(doctype, filters)
-    or_filters = None
-    if search and search.strip():
-        like = f"%{search.strip()}%"
-        or_filters = [[field, "like", like] for field in search_fields]
-    total = frappe.qb.get_query(
-        doctype, filters=filters, or_filters=or_filters, fields=Count("*"), distinct=True
-    ).run()[0][0]
-    names = frappe.get_all(
-        doctype,
-        filters=filters,
-        or_filters=or_filters,
-        pluck="name",
-        order_by=order_by,
-        limit_start=max(cint(start), 0),
-        limit_page_length=page_size(limit, cap),
-    )
-    return names, cint(total)
-
-
-def as_alias_rows(value: Any) -> list[dict]:
-    """Aliases arrive as addresses or as ``{email, enabled, description}`` objects; rows come out."""
-
-    rows = []
-    for item in as_items(value, ALIAS_CAP):
-        if isinstance(item, dict):
-            email = str(item.get("email") or item.get("alias_email") or "").strip()
-            if not email:
-                continue
-            rows.append(
-                {
-                    "alias_email": email,
-                    "enabled": int(bool(item.get("enabled", True))),
-                    "description": item.get("description") or None,
-                }
-            )
-        elif str(item).strip():
-            rows.append({"alias_email": str(item).strip(), "enabled": 1, "description": None})
-    return rows
-
-
-def page_size(limit: Any, cap: int) -> int:
-    """A page length between 1 and ``cap``; Frappe reads 0 as no limit, which would return every row."""
-
-    try:
-        wanted = int(limit)
-    except TypeError, ValueError:
-        wanted = cap
-    return max(1, min(wanted, cap))
-
-
-def as_list(value: Any, cap: int | None = None) -> list[str]:
-    """The non-blank entries of a JSON array as text; ``cap`` bounds one request."""
-
-    return [str(v).strip() for v in as_items(value, cap) if str(v).strip()]
-
-
-def as_items(value: Any, cap: int | None = None) -> list:
-    """A JSON array as a body carries it, or as its text in a query string; None is empty."""
-
-    if value is None:
-        return []
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except ValueError:
-            value = None
-    if not isinstance(value, list):
-        frappe.throw(_('Send a JSON array, for example ["a@example.com"].'), InvalidInputError)
-    if cap is not None and len(value) > cap:
-        frappe.throw(_("Send at most {0} entries in one request.").format(cap), InvalidInputError)
-    return value
-
-
-def as_datetime(value: Any) -> datetime | None:
-    """A moment as ``get_datetime`` reads it, or None for nothing; anything else is a 400."""
-
-    if not value:
-        return None
-    try:
-        return get_datetime(value)
-    except TypeError, ValueError:
-        frappe.throw(
-            _("{0} is not a date. Use ISO 8601, for example 2026-03-04T05:06:07.").format(value),
-            InvalidInputError,
-        )
-
-
 @frappe.whitelist(methods=["GET"])
 @tenant_api
 def ping() -> dict:
-    """Confirms the credentials and returns where the tenant's mail lives."""
+    """Confirms the credentials and returns the tenant profile."""
 
     return current_tenant().to_api()
 
 
 @frappe.whitelist(methods=["GET"])
 @tenant_api
-def get_disk_usage(fresh: bool = False) -> dict:
-    """The disk the tenant's accounts and groups use together, served from a short-lived cache;
-    ``fresh`` asks the mail server now."""
+def get_mail_settings() -> dict:
+    """What the tenant's site needs to use mail: Mailroom's URL, its credentials for Mailroom, and
+    the mail server's URL. The site asks when its own credentials are saved."""
 
-    return current_tenant().get_disk_usage(sbool(fresh))
-
-
-@frappe.whitelist(methods=["GET"])
-@mail_api
-def get_send_usage(months: int = 12) -> dict:
-    """The recipients the tenant's accounts sent per UTC month, newest first, for the last
-    ``months`` (at most 24), this month included; only as far back as the Sending Usage Retention
-    keeps."""
-
-    return {"months": tenant_usage_by_month(current_tenant().name, page_size(months, SEND_USAGE_MONTHS_CAP))}
+    return current_tenant().get_mail_settings()
 
 
 @frappe.whitelist(methods=["PATCH"])

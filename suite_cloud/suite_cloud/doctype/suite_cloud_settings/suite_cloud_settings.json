@@ -9,8 +9,6 @@
   "public_url",
   "default_dns_ttl",
   "column_break_general",
-  "skip_domain_verification",
-  "mail_service_tenant",
   "signup_section",
   "allow_signup",
   "column_break_signup",
@@ -19,11 +17,6 @@
   "tenant_email_accounts",
   "column_break_email",
   "use_tenant_title_as_sender_name",
-  "retention_section",
-  "dmarc_report_retention_days",
-  "tls_report_retention_days",
-  "column_break_retention",
-  "send_usage_retention_days",
   "frappe_cloud_tab",
   "central_section",
   "central_url",
@@ -36,6 +29,7 @@
   "central_image_offering",
   "central_plan",
   "column_break_servers",
+  "acme_contact_email",
   "max_sites_per_vm",
   "min_free_site_slots",
   "auto_create_vms",
@@ -53,43 +47,12 @@
   "ready_sites_per_region",
   "column_break_sites",
   "site_dns_zone",
+  "mailroom_tab",
+  "mailroom_url",
   "tenant_mail_zone",
-  "stalwart_tab",
-  "versions_section",
-  "stalwart_version",
-  "stalwart_download_url_template",
-  "spam_filter_rules_version",
-  "column_break_stalwart",
-  "stalwart_cli_version",
-  "stalwart_cli_download_url_template",
-  "connection_section",
-  "server_job_timeout",
-  "column_break_connection",
-  "verify_stalwart_tls",
-  "acme_section",
-  "acme_directory_url",
-  "column_break_acme",
-  "acme_contact_email",
-  "dkim_section",
-  "sign_with_ed25519",
-  "outbound_scan_section",
-  "outbound_scan_mode",
-  "outbound_scan_reject_score",
-  "column_break_outbound_scan",
-  "rspamd_version",
-  "agent_telemetry_tab",
-  "telemetry_section",
-  "enable_telemetry",
-  "column_break_telemetry",
-  "telemetry_retention_days",
-  "metrics_push_interval_seconds",
-  "webhook_discard_after_minutes",
-  "server_requests_per_minute",
-  "telemetry_alerts_section",
-  "telemetry_alert_recipients",
-  "column_break_telemetry_alerts",
-  "telemetry_silence_minutes",
-  "telemetry_errors_per_hour"
+  "column_break_mailroom",
+  "mailroom_api_key",
+  "mailroom_api_secret"
  ],
  "fields": [
   {
@@ -103,7 +66,7 @@
    "label": "Suite Cloud"
   },
   {
-   "description": "URL that tenants, hosted sites and Stalwart servers use to reach Suite Cloud. Blank uses this site's URL. On a development machine, use a tunnel URL.",
+   "description": "URL that tenants and hosted sites use to reach Suite Cloud. Blank uses this site's URL. On a development machine, use a tunnel URL.",
    "fieldname": "public_url",
    "fieldtype": "Data",
    "label": "Public URL",
@@ -120,20 +83,6 @@
   {
    "fieldname": "column_break_general",
    "fieldtype": "Column Break"
-  },
-  {
-   "default": "0",
-   "description": "Treat tenant domains as verified without a DNS check. For development only. Never use on a shared cluster.",
-   "fieldname": "skip_domain_verification",
-   "fieldtype": "Check",
-   "label": "Skip Domain Verification"
-  },
-  {
-   "description": "The operator's own tenant. It alone may add the apex of a DNS Zone, such as the domain in the mail servers' PTR records, as a mail domain. Subdomains of a zone stay reserved for everyone.",
-   "fieldname": "mail_service_tenant",
-   "fieldtype": "Link",
-   "label": "Mail Service Tenant",
-   "options": "Suite Tenant"
   },
   {
    "fieldname": "signup_section",
@@ -181,40 +130,6 @@
    "fieldname": "use_tenant_title_as_sender_name",
    "fieldtype": "Check",
    "label": "Use Tenant Title as Sender Name"
-  },
-  {
-   "collapsible": 1,
-   "fieldname": "retention_section",
-   "fieldtype": "Section Break",
-   "label": "Retention"
-  },
-  {
-   "default": "90",
-   "description": "Days to keep DMARC reports. Stalwart deletes its copy after 30 days.",
-   "fieldname": "dmarc_report_retention_days",
-   "fieldtype": "Int",
-   "label": "DMARC Report Retention (Days)",
-   "reqd": 1
-  },
-  {
-   "default": "90",
-   "description": "Days to keep TLS reports. Stalwart deletes its copy after 30 days.",
-   "fieldname": "tls_report_retention_days",
-   "fieldtype": "Int",
-   "label": "TLS Report Retention (Days)",
-   "reqd": 1
-  },
-  {
-   "fieldname": "column_break_retention",
-   "fieldtype": "Column Break"
-  },
-  {
-   "default": "90",
-   "description": "Days to keep sending counts for the Sending Usage dashboard.",
-   "fieldname": "send_usage_retention_days",
-   "fieldtype": "Int",
-   "label": "Sending Usage Retention (Days)",
-   "reqd": 1
   },
   {
    "fieldname": "frappe_cloud_tab",
@@ -401,101 +316,11 @@
    "options": "DNS Zone"
   },
   {
-   "description": "Each tenant gets its label under this zone as its mail domain, e.g. acme.example.com. Needs a DNS provider. Must not be a Stalwart cluster zone.",
+   "description": "Read from Mailroom. Each hosted site gets its label under this zone as its mail domain, e.g. acme.example.com.",
    "fieldname": "tenant_mail_zone",
-   "fieldtype": "Link",
+   "fieldtype": "Data",
    "label": "Tenant Mail Zone",
-   "mandatory_depends_on": "eval:doc.central_url",
-   "options": "DNS Zone"
-  },
-  {
-   "fieldname": "stalwart_tab",
-   "fieldtype": "Tab Break",
-   "label": "Stalwart"
-  },
-  {
-   "fieldname": "versions_section",
-   "fieldtype": "Section Break",
-   "label": "Versions"
-  },
-  {
-   "description": "Stalwart release for new clusters, e.g. v0.16.27. Leave blank to use the app default.",
-   "fieldname": "stalwart_version",
-   "fieldtype": "Data",
-   "label": "Stalwart Version"
-  },
-  {
-   "description": "{version} is the release and {target} the platform. Leave blank to use the app default.",
-   "fieldname": "stalwart_download_url_template",
-   "fieldtype": "Data",
-   "label": "Stalwart Download URL Template",
-   "length": 255
-  },
-  {
-   "default": "v3.0.1",
-   "description": "Spam filter rules a new cluster imports, e.g. v3.0.1. Change it with the Stalwart Version. Blank imports the latest.",
-   "fieldname": "spam_filter_rules_version",
-   "fieldtype": "Data",
-   "label": "Spam Filter Rules Version"
-  },
-  {
-   "fieldname": "column_break_stalwart",
-   "fieldtype": "Column Break"
-  },
-  {
-   "description": "stalwart-cli release used to bootstrap a cluster, e.g. v1.0.12. Leave blank to use the app default.",
-   "fieldname": "stalwart_cli_version",
-   "fieldtype": "Data",
-   "label": "Stalwart CLI Version"
-  },
-  {
-   "description": "Same placeholders as the Stalwart URL. Leave blank to use the app default.",
-   "fieldname": "stalwart_cli_download_url_template",
-   "fieldtype": "Data",
-   "label": "Stalwart CLI Download URL Template",
-   "length": 255
-  },
-  {
-   "fieldname": "connection_section",
-   "fieldtype": "Section Break",
-   "label": "Management"
-  },
-  {
-   "default": "1800",
-   "description": "Time limit for install, bootstrap and upgrade jobs. 1800 = 30 minutes.",
-   "fieldname": "server_job_timeout",
-   "fieldtype": "Int",
-   "label": "Server Job Timeout (Seconds)",
-   "reqd": 1
-  },
-  {
-   "fieldname": "column_break_connection",
-   "fieldtype": "Column Break"
-  },
-  {
-   "default": "1",
-   "description": "Turn off only on a development site whose cluster uses a staging certificate.",
-   "fieldname": "verify_stalwart_tls",
-   "fieldtype": "Check",
-   "label": "Verify Stalwart TLS Certificates"
-  },
-  {
-   "fieldname": "acme_section",
-   "fieldtype": "Section Break",
-   "label": "Let's Encrypt (ACME)"
-  },
-  {
-   "default": "https://acme-v02.api.letsencrypt.org/directory",
-   "description": "Certificate authority for clusters. For testing, use the Let's Encrypt staging URL.",
-   "fieldname": "acme_directory_url",
-   "fieldtype": "Data",
-   "label": "ACME Directory URL",
-   "length": 255,
-   "reqd": 1
-  },
-  {
-   "fieldname": "column_break_acme",
-   "fieldtype": "Column Break"
+   "read_only": 1
   },
   {
    "default": "admin@example.com",
@@ -507,144 +332,40 @@
    "reqd": 1
   },
   {
-   "fieldname": "dkim_section",
-   "fieldtype": "Section Break",
-   "label": "DKIM Signing"
-  },
-  {
-   "default": "0",
-   "description": "Add an Ed25519 DKIM key next to the RSA key. Applies to new domains only. Many receivers ignore Ed25519.",
-   "fieldname": "sign_with_ed25519",
-   "fieldtype": "Check",
-   "label": "Sign with Ed25519 as well as RSA"
-  },
-  {
-   "description": "Rspamd on each node scans the mail of signed-in senders before Stalwart queues it.",
-   "fieldname": "outbound_scan_section",
-   "fieldtype": "Section Break",
-   "label": "Outbound Spam Scan"
-  },
-  {
-   "default": "Enforce",
-   "description": "Off: no scan. Observe: scan and log the score, refuse nothing. Enforce: refuse a message at the reject score. After a change between Observe and Enforce, run Install Outbound Scanners on each cluster.",
-   "fieldname": "outbound_scan_mode",
-   "fieldtype": "Select",
-   "label": "Outbound Spam Scan Mode",
-   "options": "Off\nObserve\nEnforce",
-   "reqd": 1
-  },
-  {
-   "default": "15",
-   "depends_on": "eval:doc.outbound_scan_mode != 'Off'",
-   "description": "The Rspamd score at which Enforce refuses a message. Observe refuses nothing and counts the messages at or over it. After a change in Enforce, run Install Outbound Scanners on each cluster.",
-   "fieldname": "outbound_scan_reject_score",
-   "fieldtype": "Float",
-   "label": "Outbound Spam Scan Reject Score",
-   "non_negative": 1
-  },
-  {
-   "fieldname": "column_break_outbound_scan",
-   "fieldtype": "Column Break"
-  },
-  {
-   "description": "Rspamd package version to install, e.g. 3.12.1. Blank installs the current stable release.",
-   "fieldname": "rspamd_version",
-   "fieldtype": "Data",
-   "label": "Rspamd Version"
-  },
-  {
-   "fieldname": "agent_telemetry_tab",
+   "fieldname": "mailroom_tab",
    "fieldtype": "Tab Break",
-   "label": "Telemetry"
+   "label": "Mailroom"
   },
   {
-   "default": "300",
-   "description": "Limit for each server, over all its telemetry requests: events, metrics and scan records.",
-   "fieldname": "server_requests_per_minute",
-   "fieldtype": "Int",
-   "label": "Server Requests per Minute",
-   "reqd": 1
+   "description": "The app that runs the mail servers, e.g. https://mailroom.example.com. Tenants' sites use this address too.",
+   "fieldname": "mailroom_url",
+   "fieldtype": "Data",
+   "label": "Mailroom URL",
+   "mandatory_depends_on": "eval:doc.mailroom_url || doc.mailroom_api_key || doc.mailroom_api_secret",
+   "options": "URL"
   },
   {
-   "default": "60",
-   "description": "How often Stalwart pushes its metrics. A change applies when Stalwart restarts on each server.",
-   "fieldname": "metrics_push_interval_seconds",
-   "fieldtype": "Int",
-   "label": "Metrics Push Interval (Seconds)",
-   "reqd": 1
-  },
-  {
-   "default": "10",
-   "description": "Stalwart drops events it could not deliver for this long. The default covers a Suite Cloud deploy. A longer time can build a backlog too large to send in one request.",
-   "fieldname": "webhook_discard_after_minutes",
-   "fieldtype": "Int",
-   "label": "Webhook Discard After (Minutes)",
-   "reqd": 1
-  },
-  {
-   "description": "Stalwart pushes events and metrics, and each node sends its scan records. A loader copies them into Insights every five minutes.",
-   "fieldname": "telemetry_section",
-   "fieldtype": "Section Break",
-   "label": "Telemetry"
-  },
-  {
-   "default": "1",
-   "description": "Turns on events, metrics and scan records. A change queues a job on each server.",
-   "fieldname": "enable_telemetry",
-   "fieldtype": "Check",
-   "label": "Enable Telemetry"
-  },
-  {
-   "fieldname": "column_break_telemetry",
+   "fieldname": "column_break_mailroom",
    "fieldtype": "Column Break"
   },
   {
-   "default": "90",
-   "description": "Days to keep events, metrics and scan records in Insights.",
-   "fieldname": "telemetry_retention_days",
-   "fieldtype": "Int",
-   "label": "Telemetry Retention (Days)",
-   "reqd": 1
+   "description": "API key of a Mailroom user that has only the Mailroom Client role.",
+   "fieldname": "mailroom_api_key",
+   "fieldtype": "Data",
+   "label": "Mailroom API Key",
+   "mandatory_depends_on": "eval:doc.mailroom_url || doc.mailroom_api_key || doc.mailroom_api_secret"
   },
   {
-   "collapsible": 1,
-   "collapsible_depends_on": "eval:doc.enable_telemetry",
-   "description": "Checked every five minutes. An alert opens when the metrics or scan shipper of a server go silent, or when it logs too many errors.",
-   "fieldname": "telemetry_alerts_section",
-   "fieldtype": "Section Break",
-   "label": "Server Alerts"
-  },
-  {
-   "description": "Addresses to mail, separated by commas or new lines. Blank keeps the alerts without mail.",
-   "fieldname": "telemetry_alert_recipients",
-   "fieldtype": "Small Text",
-   "label": "Server Alert Recipients"
-  },
-  {
-   "fieldname": "column_break_telemetry_alerts",
-   "fieldtype": "Column Break"
-  },
-  {
-   "default": "30",
-   "description": "A server whose metrics or scan shipper send nothing for this long gets an alert. Its form shows the indicator in red.",
-   "fieldname": "telemetry_silence_minutes",
-   "fieldtype": "Int",
-   "label": "Silent After (Minutes)",
-   "reqd": 1
-  },
-  {
-   "default": "100",
-   "description": "A server that logs this many error events in an hour gets an alert.",
-   "fieldname": "telemetry_errors_per_hour",
-   "fieldtype": "Int",
-   "label": "Errors per Hour Alert",
-   "reqd": 1
+   "fieldname": "mailroom_api_secret",
+   "fieldtype": "Password",
+   "label": "Mailroom API Secret",
+   "mandatory_depends_on": "eval:doc.mailroom_url || doc.mailroom_api_key || doc.mailroom_api_secret"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-25 12:00:00.000000",
+ "modified": "2026-12-01 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Suite Cloud",
  "name": "Suite Cloud Settings",
