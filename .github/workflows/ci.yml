@@ -17,7 +17,8 @@ concurrency:
 jobs:
   tests:
     name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    # The MariaDB client of Ubuntu 26.04 requires TLS, which the MariaDB service does not have.
+    runs-on: ubuntu-24.04
 
     # One runner per tests folder.
     strategy:
