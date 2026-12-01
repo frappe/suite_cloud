@@ -1,6 +1,6 @@
 # Mailroom
 
-[Mailroom](https://github.com/s-aga-r/mailroom) runs the mail servers. It has its own site. Suite Cloud creates the tenants' sites, and uses Mailroom's client API to manage the tenants' mail.
+[Mailroom](https://github.com/frappe/mailroom) runs the mail servers. It has its own site. Suite Cloud creates the tenants' sites, and uses Mailroom's client API to manage the tenants' mail.
 
 ## How they work together
 
