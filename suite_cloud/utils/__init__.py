@@ -13,31 +13,8 @@ from frappe.utils.caching import request_cache
 CONFIG_KEYS = (
     "default_dns_ttl",
     "public_url",
-    "stalwart_version",
-    "stalwart_cli_version",
-    "stalwart_download_url_template",
-    "stalwart_cli_download_url_template",
-    "spam_filter_rules_version",
-    "outbound_scan_mode",
-    "outbound_scan_reject_score",
-    "rspamd_version",
-    "acme_directory_url",
     "acme_contact_email",
-    "server_job_timeout",
-    "sign_with_ed25519",
-    "skip_domain_verification",
-    "verify_stalwart_tls",
-    "dmarc_report_retention_days",
-    "tls_report_retention_days",
-    "send_usage_retention_days",
-    "enable_telemetry",
-    "telemetry_retention_days",
-    "server_requests_per_minute",
-    "telemetry_alert_recipients",
-    "telemetry_silence_minutes",
-    "telemetry_errors_per_hour",
-    "metrics_push_interval_seconds",
-    "webhook_discard_after_minutes",
+    "mailroom_url",
     "central_url",
     "central_team",
     "central_api_key",
@@ -58,20 +35,7 @@ CONFIG_KEYS = (
     "allow_subaddressed_signups",
     "site_dns_zone",
     "tenant_mail_zone",
-    "mail_service_tenant",
 )
-
-# The maintainer keeps these current; a value set in Suite Cloud Settings takes their place.
-DEFAULT_CONFIG = {
-    "stalwart_version": "v0.16.27",
-    "stalwart_cli_version": "v1.0.12",
-    "stalwart_download_url_template": (
-        "https://github.com/stalwartlabs/stalwart/releases/download/{version}/stalwart-{target}.tar.gz"
-    ),
-    "stalwart_cli_download_url_template": (
-        "https://github.com/stalwartlabs/cli/releases/download/{version}/stalwart-cli-{target}.tar.xz"
-    ),
-}
 
 
 @request_cache
@@ -83,8 +47,6 @@ def get_config(key: str | tuple[str, ...] | None = None) -> dict[str, Any] | tup
 
     settings = frappe.get_cached_doc("Suite Cloud Settings")
     config = {field: settings.get(field) for field in CONFIG_KEYS}
-    for field, default in DEFAULT_CONFIG.items():
-        config[field] = config[field] or default
 
     if not key:
         return config
@@ -106,58 +68,6 @@ def clear_config_cache() -> None:
     cache = getattr(frappe.local, "request_cache", None)
     if cache is not None:
         cache.pop(get_config.__wrapped__, None)
-
-
-def dkim_algorithms() -> tuple[str, ...]:
-    """The key types Stalwart generates for a domain registered now: RSA always, Ed25519 by choice.
-
-    Read at registration time only; Stalwart keeps the algorithms a domain was created with.
-    """
-
-    from suite_cloud.mail.stalwart.directory import DKIM_ED25519, DKIM_RSA
-
-    return (DKIM_ED25519, DKIM_RSA) if cint(get_config("sign_with_ed25519")) else (DKIM_RSA,)
-
-
-def utc_iso(value) -> str | None:
-    """A stored datetime as an aware UTC string (``2026-09-09T10:00:00Z``) for API payloads.
-
-    Frappe stores naive system-time values; handing them out naive lets a tenant in another time
-    zone read them as its own local time and show them hours off.
-    """
-
-    if not value:
-        return None
-    from datetime import UTC
-
-    moment = frappe.utils.get_datetime(value)
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=get_system_zone())
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def get_system_zone():
-    """The system timezone, which Frappe and the telemetry tables store their naive times in.
-
-    Look it up once per request, not per row.
-    """
-
-    from zoneinfo import ZoneInfo
-
-    return ZoneInfo(frappe.utils.get_system_timezone())
-
-
-def local_datetime(value):
-    """A UTC timestamp from Stalwart as the naive system-time value Frappe stores."""
-
-    if not value:
-        return None
-    from datetime import UTC
-
-    moment = frappe.utils.get_datetime(value)
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=UTC)
-    return moment.astimezone(get_system_zone()).replace(tzinfo=None)
 
 
 def password_or_none(doc, field: str) -> str | None:
@@ -231,109 +141,3 @@ def user_context(user: str) -> Generator[None]:
         frappe.session.sid = session_sid
         frappe.session.data = session_data
         frappe.local.form_dict = form_dict
-
-
-def reconnect_on_failure(max_retries: int = 3) -> Callable:
-    """Decorator that reconnects to the database and retries when the connection drops.
-
-    Ansible plays run for minutes and report progress through the ORM, long enough for the
-    server to close an idle connection in between events.
-    """
-
-    def decorator(func: Callable) -> Callable:
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            retries = 0
-
-            while True:
-                try:
-                    return func(*args, **kwargs)
-
-                except Exception as e:
-                    if not is_connection_error(e) or retries >= max_retries:
-                        raise type(e)(f"{e!s} | Retries attempted: {retries}/{max_retries}") from e
-
-                    retries += 1
-                    frappe.db.connect()
-
-        return wrapper
-
-    return decorator
-
-
-def is_connection_error(exception: Exception) -> bool:
-    operational_error = getattr(frappe.db, "OperationalError", ())
-    return frappe.db.is_interface_error(exception) or isinstance(exception, operational_error)
-
-
-def child_rows(doctype: str, parenttype: str, parents: list[str], fields: list[str]) -> dict[str, list]:
-    """``{parent: [rows]}`` for a child table of many parents at once, rows in their saved order.
-
-    A page of documents would otherwise cost one query per document per child table.
-    """
-
-    rows: dict[str, list] = {parent: [] for parent in parents}
-    if not parents:
-        return rows
-    for row in frappe.get_all(
-        doctype,
-        filters={"parenttype": parenttype, "parent": ["in", parents]},
-        fields=["parent", *fields],
-        order_by="parent asc, idx asc",
-    ):
-        rows[row.parent].append(row)
-    return rows
-
-
-def alias_payloads(rows: list) -> list[dict]:
-    return [{"email": r.alias_email, "enabled": bool(r.enabled), "description": r.description} for r in rows]
-
-
-VERSION = re.compile(r"^v?\d+\.\d+\.\d+$")
-
-
-def validate_version(value: str | None, label: str) -> str | None:
-    """A release tag such as v0.16.20; it is interpolated into a download URL, so nothing else."""
-
-    value = (value or "").strip()
-    if not value:
-        return None
-    if not VERSION.match(value):
-        frappe.throw(_("{0} must be a version such as v0.16.20.").format(label))
-    return value
-
-
-def is_older_version(version: str, than: str) -> bool:
-    """Compares two release tags such as v0.16.20 by their numbers."""
-
-    def numbers(tag: str) -> tuple[int, ...]:
-        return tuple(int(part) for part in tag.removeprefix("v").split("."))
-
-    return numbers(version) < numbers(than)
-
-
-def secret_spellings(secrets: Iterable[str | None]) -> list[str]:
-    """Each secret as it is, and as JSON and shell output would quote it (``\"``, ``\\``, ``é``),
-    longest first so a secret containing another is masked whole."""
-
-    spellings = set()
-    for secret in secrets:
-        if secret:
-            spellings |= {secret, json.dumps(secret)[1:-1], json.dumps(secret, ensure_ascii=False)[1:-1]}
-    return sorted(spellings, key=len, reverse=True)
-
-
-def mask_secrets(text: str, spellings: list[str]) -> str:
-    """``text`` with every spelling from ``secret_spellings`` replaced by ``***``."""
-
-    for spelling in spellings:
-        text = text.replace(spelling, "***")
-    return text
-
-
-def assert_test_host(host: str | None) -> None:
-    """While tests run, only a host under the reserved ``.test`` domain may be reached: the test
-    site is often a working site whose real clusters a test must never touch."""
-
-    if frappe.in_test and not (host or "").rstrip(".").endswith(".test"):
-        frappe.throw(_("Tests may only reach .test hosts, not {0}.").format(host))

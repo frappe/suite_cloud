@@ -1,9 +1,11 @@
-"""Shared builders for tests: settings, stores, clusters and nodes that never touch a network."""
+"""Shared builders for tests: settings, zones and owners that never touch a network."""
 
 from unittest.mock import patch
 
 import frappe
 from frappe.model.document import get_document_cache_key
+
+from suite_cloud.permissions import TENANT_ROLE
 
 ROOT_DOMAIN = "example.test"
 
@@ -11,9 +13,6 @@ ROOT_DOMAIN = "example.test"
 def configure_settings(**overrides) -> None:
     settings = frappe.get_single("Suite Cloud Settings")
     settings.acme_contact_email = "ops@example.test"
-    settings.sign_with_ed25519 = 0  # tests assume the default; the local site may have it on
-    settings.skip_domain_verification = 0  # likewise: a development cloud may have it on
-    settings.spam_filter_rules_version = "v3.0.1"  # a site set up before the field has it empty
     for key, value in overrides.items():
         settings.set(key, value)
     settings.save()
@@ -28,7 +27,7 @@ def configure_settings(**overrides) -> None:
 
 
 def make_zone(domain_name: str = ROOT_DOMAIN, **fields):
-    """The default zone every fixture cluster lives under; provider fields default to "by hand"."""
+    """A DNS Zone; provider fields default to "by hand"."""
 
     if frappe.db.exists("DNS Zone", domain_name):
         zone = frappe.get_doc("DNS Zone", domain_name)
@@ -40,14 +39,6 @@ def make_zone(domain_name: str = ROOT_DOMAIN, **fields):
     zone.save()
     frappe.clear_document_cache("DNS Zone", domain_name)
     return zone
-
-
-def make_mail_region(code: str, title: str | None = None) -> str:
-    """A Mail Region clusters are placed in; the title defaults to the code, capitalised."""
-
-    if not frappe.db.exists("Mail Region", code):
-        frappe.get_doc({"doctype": "Mail Region", "code": code, "title": title or code.capitalize()}).insert()
-    return code
 
 
 def clear_request_cache() -> None:
@@ -73,3 +64,23 @@ def production_logging():
         "frappe.config.get_site_config",
         side_effect=lambda *args, **kwargs: frappe._dict(site_config(*args, **kwargs), developer_mode=0),
     )
+
+
+TENANT_OWNER = "owner@frappe.test"
+
+
+def make_owner(email: str = TENANT_OWNER, with_role: bool = True) -> str:
+    """A user holding the Suite Tenant role, as a tenant's owner must; nothing else."""
+
+    roles = [{"role": TENANT_ROLE}] if with_role else []
+    if not frappe.db.exists("User", email):
+        frappe.get_doc(
+            {
+                "doctype": "User",
+                "email": email,
+                "first_name": "Owner",
+                "send_welcome_email": 0,
+                "roles": roles,
+            }
+        ).insert(ignore_permissions=True)
+    return email

@@ -18,22 +18,14 @@
   "plan_section",
   "max_disk_gb",
   "mail_tab",
-  "cluster_section",
-  "stalwart_cluster",
-  "column_break_cluster",
-  "egress_pool",
-  "limits_section",
-  "max_domains",
-  "max_accounts",
-  "column_break_limits",
-  "max_groups",
-  "max_mailing_lists",
-  "send_limits_section",
-  "default_send_limit",
-  "column_break_send_limits",
-  "allow_custom_send_limits",
-  "usage_section",
-  "mail_used_disk_bytes"
+  "mail_tenant",
+  "mail_tenant_status",
+  "jmap_url",
+  "column_break_mail",
+  "mail_tenant_secret",
+  "mail_sync_error",
+  "mail_sync_key",
+  "delete_mail_data"
  ],
  "fields": [
   {
@@ -145,119 +137,70 @@
    "label": "Mail"
   },
   {
-   "fieldname": "cluster_section",
-   "fieldtype": "Section Break",
-   "label": "Cluster"
-  },
-  {
-   "description": "Cluster for the tenant's mail. Blank means mail is off. Cannot be changed after mail data exists.",
-   "fieldname": "stalwart_cluster",
-   "fieldtype": "Link",
-   "in_list_view": 1,
-   "in_standard_filter": 1,
-   "label": "Stalwart Cluster",
-   "options": "Stalwart Cluster",
+   "description": "The tenant's Mail Tenant in Mailroom, which owns its mail limits and data.",
+   "fieldname": "mail_tenant",
+   "fieldtype": "Data",
+   "label": "Mail Tenant",
+   "no_copy": 1,
    "permlevel": 1,
-   "search_index": 1
+   "read_only": 1
   },
   {
-   "fieldname": "column_break_cluster",
+   "description": "The status that Mailroom last confirmed.",
+   "fieldname": "mail_tenant_status",
+   "fieldtype": "Data",
+   "label": "Mail Tenant Status",
+   "no_copy": 1,
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "jmap_url",
+   "fieldtype": "Data",
+   "label": "JMAP URL",
+   "no_copy": 1,
+   "options": "URL",
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_mail",
    "fieldtype": "Column Break"
   },
   {
-   "description": "Pool for this tenant's outbound mail. Overrides the cluster default.",
-   "fieldname": "egress_pool",
-   "fieldtype": "Link",
-   "label": "Egress Pool",
-   "options": "Egress IP Pool",
+   "description": "The tenant's site gets this from Suite Cloud.",
+   "fieldname": "mail_tenant_secret",
+   "fieldtype": "Password",
+   "label": "Mail Tenant Secret",
+   "no_copy": 1,
    "permlevel": 1,
-   "read_only_depends_on": "eval:!doc.stalwart_cluster"
+   "read_only": 1
   },
   {
-   "fieldname": "limits_section",
-   "fieldtype": "Section Break",
-   "label": "Limits"
-  },
-  {
-   "default": "10",
-   "description": "0 means unlimited.",
-   "fieldname": "max_domains",
-   "fieldtype": "Int",
-   "label": "Max Domains",
+   "description": "Why Mailroom did not take the last change. It is sent again every five minutes.",
+   "fieldname": "mail_sync_error",
+   "fieldtype": "Small Text",
+   "label": "Mailroom Sync Error",
+   "no_copy": 1,
    "permlevel": 1,
-   "read_only_depends_on": "eval:!doc.stalwart_cluster"
+   "read_only": 1
   },
   {
-   "default": "500",
-   "description": "0 means unlimited.",
-   "fieldname": "max_accounts",
-   "fieldtype": "Int",
-   "label": "Max Accounts",
+   "fieldname": "mail_sync_key",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Mailroom Sync Key",
+   "no_copy": 1,
    "permlevel": 1,
-   "read_only_depends_on": "eval:!doc.stalwart_cluster"
-  },
-  {
-   "fieldname": "column_break_limits",
-   "fieldtype": "Column Break"
-  },
-  {
-   "default": "50",
-   "description": "0 means unlimited.",
-   "fieldname": "max_groups",
-   "fieldtype": "Int",
-   "label": "Max Groups",
-   "permlevel": 1,
-   "read_only_depends_on": "eval:!doc.stalwart_cluster"
-  },
-  {
-   "default": "50",
-   "description": "0 means unlimited.",
-   "fieldname": "max_mailing_lists",
-   "fieldtype": "Int",
-   "label": "Max Mailing Lists",
-   "permlevel": 1,
-   "read_only_depends_on": "eval:!doc.stalwart_cluster"
-  },
-  {
-   "fieldname": "send_limits_section",
-   "fieldtype": "Section Break",
-   "label": "Sending Limits"
-  },
-  {
-   "description": "Send Limit for new accounts. Blank uses the cluster default.",
-   "fieldname": "default_send_limit",
-   "fieldtype": "Link",
-   "label": "Default Send Limit",
-   "options": "Mail Send Limit",
-   "permlevel": 1,
-   "read_only_depends_on": "eval:!doc.stalwart_cluster",
-   "mandatory_depends_on": "eval:doc.stalwart_cluster"
-  },
-  {
-   "fieldname": "column_break_send_limits",
-   "fieldtype": "Column Break"
+   "read_only": 1
   },
   {
    "default": "0",
-   "description": "Lets the tenant set an account's send limit through the API.",
-   "fieldname": "allow_custom_send_limits",
+   "fieldname": "delete_mail_data",
    "fieldtype": "Check",
-   "label": "Tenant May Set Send Limits",
-   "permlevel": 1,
-   "read_only_depends_on": "eval:!doc.stalwart_cluster"
-  },
-  {
-   "fieldname": "usage_section",
-   "fieldtype": "Section Break",
-   "label": "Usage"
-  },
-  {
-   "description": "Disk used by mail accounts and groups, read from the cluster.",
-   "fieldname": "mail_used_disk_bytes",
-   "fieldtype": "Int",
-   "is_virtual": 1,
-   "label": "Mail Disk Used",
-   "options": "File Size",
+   "hidden": 1,
+   "label": "Delete Mail Data",
+   "no_copy": 1,
    "permlevel": 1,
    "read_only": 1
   }
@@ -268,39 +211,9 @@
    "group": "Hosting",
    "link_doctype": "Suite Site",
    "link_fieldname": "tenant"
-  },
-  {
-   "group": "Directory",
-   "link_doctype": "Mail Domain",
-   "link_fieldname": "tenant"
-  },
-  {
-   "group": "Directory",
-   "link_doctype": "Mail Account",
-   "link_fieldname": "tenant"
-  },
-  {
-   "group": "Directory",
-   "link_doctype": "Mail Group",
-   "link_fieldname": "tenant"
-  },
-  {
-   "group": "Directory",
-   "link_doctype": "Mailing List",
-   "link_fieldname": "tenant"
-  },
-  {
-   "group": "Reports",
-   "link_doctype": "DMARC Report",
-   "link_fieldname": "tenant"
-  },
-  {
-   "group": "Reports",
-   "link_doctype": "TLS Report",
-   "link_fieldname": "tenant"
   }
  ],
- "modified": "2026-11-20 10:00:00.000000",
+ "modified": "2026-12-01 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Suite Cloud",
  "name": "Suite Tenant",

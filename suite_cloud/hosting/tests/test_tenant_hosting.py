@@ -3,12 +3,12 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from suite_cloud import mailroom
 from suite_cloud.hosting import capacity
 from suite_cloud.hosting.doctype.region.region import sync_regions
 from suite_cloud.hosting.tests.fakes import REGION
-from suite_cloud.hosting.tests.fixtures import MAIL_ZONE, SITE_ZONE, HostingFixtures, make_region
-from suite_cloud.mail.tenancy.placement import pick_cluster
-from suite_cloud.mail.tests.fixtures import ROOT_DOMAIN, activate_cluster, make_cluster
+from suite_cloud.hosting.tests.fixtures import SITE_ZONE, HostingFixtures, make_region
+from suite_cloud.utils import get_config
 
 
 class TestHostingSettings(HostingFixtures, IntegrationTestCase):
@@ -16,23 +16,41 @@ class TestHostingSettings(HostingFixtures, IntegrationTestCase):
         self.setup_hosting()
         self.settings = frappe.get_single("Suite Cloud Settings")
 
-    def test_the_two_zones_may_be_one(self) -> None:
-        self.settings.tenant_mail_zone = SITE_ZONE
-        self.settings.save()  # one zone for both: site domains go under sites
+    def test_every_hosted_site_needs_mailroom(self) -> None:
+        connection = {"mailroom_url": None, "mailroom_api_key": None, "mailroom_api_secret": None}
+        self.settings.update(connection)
+        self.assertRaisesRegex(frappe.MandatoryError, "Mailroom connection", self.settings.save)
+        self.settings.reload()
+        self.settings.update(connection)
+        self.settings.flags.ignore_mandatory = True  # a migrate that fills defaults
+        self.settings.save()
 
-    def test_every_hosted_site_needs_the_mail_zone(self) -> None:
-        self.settings.tenant_mail_zone = None
-        self.assertRaisesRegex(frappe.MandatoryError, "Tenant Mail Zone", self.settings.save)
-
-    def test_zones_need_a_provider(self) -> None:
-        frappe.db.set_value("DNS Zone", MAIL_ZONE, "dns_provider", "")
+    def test_the_site_zone_needs_a_provider(self) -> None:
+        frappe.db.set_value("DNS Zone", SITE_ZONE, "dns_provider", "")
         self.assertRaisesRegex(frappe.ValidationError, "needs a DNS provider", self.settings.save)
 
-    def test_the_mail_zone_cannot_be_a_cluster_zone(self) -> None:
-        make_cluster()  # lives under the default zone
-        self.settings.tenant_mail_zone = ROOT_DOMAIN
-        frappe.db.set_value("DNS Zone", ROOT_DOMAIN, "dns_provider", "Cloudflare")
-        self.assertRaisesRegex(frappe.ValidationError, "zone of cluster", self.settings.save)
+    def test_the_mailroom_connection_is_all_or_nothing(self) -> None:
+        for field in ("mailroom_url", "mailroom_api_key", "mailroom_api_secret"):
+            self.settings.reload()
+            self.settings.set(field, None)
+            with self.subTest(field):
+                self.assertRaises(frappe.MandatoryError, self.settings.save)
+
+    def test_the_mailroom_key_and_secrets_travel_over_https(self) -> None:
+        self.settings.mailroom_url = "http://mailroom.test"
+        with patch.dict(frappe.local.conf, {"developer_mode": 0}):
+            self.assertRaisesRegex(frappe.ValidationError, "https://", self.settings.save)
+
+    def test_the_mail_zone_is_read_from_mailroom(self) -> None:
+        self.mailroom.zone = "moved.test"
+        self.assertEqual(self.settings.test_mailroom_connection()["tenant_mail_zone"], "moved.test")
+        self.assertEqual(get_config("tenant_mail_zone"), "moved.test")
+        self.mailroom.down = True
+        self.assertRaisesRegex(
+            frappe.ValidationError, "down", frappe.get_single("Suite Cloud Settings").test_mailroom_connection
+        )
+        mailroom.sync_tenant_mail_zone_job()  # an outage keeps the zone
+        self.assertEqual(get_config("tenant_mail_zone"), "moved.test")
 
     def test_the_central_connection_is_all_or_nothing(self) -> None:
         for field in ("central_url", "central_team", "central_api_key", "central_api_secret"):
@@ -113,36 +131,6 @@ class TestRegionSync(HostingFixtures, IntegrationTestCase):
         self.assertEqual(
             (region.enabled, region.proxy_zone, region.mail_region), (1, "zz1.frappe.test", "blr")
         )
-
-
-class TestPlacement(HostingFixtures, IntegrationTestCase):
-    def setUp(self) -> None:
-        self.setup_hosting()
-
-    def test_the_cluster_of_the_mail_region_wins_else_the_default(self) -> None:
-        serving = activate_cluster(make_cluster("blr", hostname=f"mail.blr.{ROOT_DOMAIN}"))
-        default = activate_cluster(make_cluster("eu", hostname=f"mail.eu.{ROOT_DOMAIN}"))
-        default.is_default = 1
-        default.save()
-
-        self.assertEqual(pick_cluster(REGION), serving.name)  # the region's mail region is blr
-        self.assertEqual(pick_cluster("nowhere"), default.name)
-
-    def test_a_region_without_a_mail_region_falls_back_to_the_default(self) -> None:
-        activate_cluster(make_cluster("blr", hostname=f"mail.blr.{ROOT_DOMAIN}"))
-        default = activate_cluster(make_cluster("eu", hostname=f"mail.eu.{ROOT_DOMAIN}"))
-        default.is_default = 1
-        default.save()
-        region = frappe.get_doc("Region", REGION)
-        region.update({"enabled": 1, "proxy_zone": None, "mail_region": None})
-        region.save()  # neither is needed to enable it
-
-        self.assertEqual(pick_cluster(REGION), default.name)
-
-    def test_a_new_suite_site_tenant_is_always_placed(self) -> None:
-        cluster = activate_cluster(make_cluster())
-        self.assertEqual(self.make_hosted_tenant().stalwart_cluster, cluster.name)
-        self.assertFalse(self.make_hosted_tenant(tenant_type="Team").stalwart_cluster)
 
 
 class TestTenantGuards(HostingFixtures, IntegrationTestCase):

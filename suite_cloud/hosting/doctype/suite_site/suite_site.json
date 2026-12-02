@@ -31,6 +31,7 @@
   "mail_domain_section",
   "mail_domain",
   "column_break_mail",
+  "mail_records_published",
   "mail_domain_verified"
  ],
  "fields": [
@@ -218,14 +219,21 @@
   {
    "description": "Hosted mail domain of the tenant, e.g. acme.example.com.",
    "fieldname": "mail_domain",
-   "fieldtype": "Link",
+   "fieldtype": "Data",
    "label": "Mail Domain",
-   "options": "Mail Domain",
    "read_only": 1
   },
   {
    "fieldname": "column_break_mail",
    "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "The DNS provider has every record of the mail domain.",
+   "fieldname": "mail_records_published",
+   "fieldtype": "Check",
+   "label": "Mail Records Published",
+   "read_only": 1
   },
   {
    "default": "0",
@@ -238,7 +246,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-28 18:40:27.034609",
+ "modified": "2026-12-01 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Hosting",
  "name": "Suite Site",

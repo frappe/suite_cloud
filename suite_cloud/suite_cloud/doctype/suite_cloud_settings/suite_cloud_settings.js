@@ -13,6 +13,7 @@ frappe.ui.form.on('Suite Cloud Settings', {
 	refresh(frm) {
 		// Asked when the picker is used, not on every load: Central may be slow or unset.
 		frm.fields_dict.central_team.$input.off('focus.central').on('focus.central', () => load_central_teams(frm))
+		frm.add_custom_button(__('Test Mailroom Connection'), () => test_mailroom_connection(frm), __('Mailroom'))
 		frm.add_custom_button(__('Test Central Connection'), () => test_central_connection(frm), __('Frappe Cloud'))
 		frm.add_custom_button(
 			__('Sync Regions'),
@@ -52,4 +53,18 @@ function test_central_connection(frm) {
 			message: `<pre>${frappe.utils.escape_html(JSON.stringify(r.message, null, 2))}</pre>`,
 		}),
 	)
+}
+
+function test_mailroom_connection(frm) {
+	frm.call({ doc: frm.doc, method: 'test_mailroom_connection', freeze: true, freeze_message: __('Connecting...') }).then((r) => {
+		const zone = r.message.tenant_mail_zone
+		frappe.msgprint({
+			title: __('Mailroom connection works'),
+			indicator: zone ? 'green' : 'orange',
+			message: zone
+				? __('Hosted sites get their mail domain under {0}.', [frappe.utils.escape_html(zone)])
+				: __('Set the Tenant Mail Zone in Mailroom Settings: hosted sites need it.'),
+		})
+		frm.reload_doc()
+	})
 }

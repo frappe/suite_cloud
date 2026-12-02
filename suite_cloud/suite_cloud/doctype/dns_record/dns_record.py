@@ -14,6 +14,8 @@ from suite_cloud.dns.resolver import verify_dns_record
 from suite_cloud.suite_cloud.doctype.dns_zone.dns_zone import get_default_zone
 from suite_cloud.utils import enqueue_job, get_config, user_context
 
+OWNER_DOCTYPE = "Suite Site"  # the only owner of records that Suite Cloud manages
+
 
 class DNSRecord(Document):
     # begin: auto-generated types
@@ -32,11 +34,6 @@ class DNSRecord(Document):
         managed_by: DF.DynamicLink | None
         managed_by_doctype: DF.Literal[
             "",
-            "Stalwart Cluster",
-            "Stalwart Node",
-            "Egress Gateway",
-            "Egress IP Pool",
-            "Mail Domain",
             "Suite Site",
         ]
         priority: DF.Int
@@ -53,6 +50,7 @@ class DNSRecord(Document):
         return f"{self.host}.{self.dns_zone}"
 
     def validate(self) -> None:
+        self.assert_managed_here()
         self.host = (self.host or "").strip().lower()
         self.value = (self.value or "").strip()
         self.dns_zone = self.dns_zone or get_default_zone()
@@ -73,7 +71,15 @@ class DNSRecord(Document):
             self.push_to_provider()
 
     def on_trash(self) -> None:
+        self.assert_managed_here()
         self.delete_from_provider()
+
+    def assert_managed_here(self) -> None:
+        """Mailroom manages the records of the mail servers and domains. The rows that stayed here
+        are out of date, and a push or delete from here would change Mailroom's live records."""
+
+        if self.managed_by_doctype and self.managed_by_doctype != OWNER_DOCTYPE:
+            frappe.throw(_("Mailroom manages this record, so Suite Cloud cannot change it."))
 
     def validate_duplicate_record(self) -> None:
         """Several records may share host and type (round-robin), but not the value too.
@@ -120,6 +126,7 @@ class DNSRecord(Document):
         self.create_or_update_record_in_dns_provider()
 
     def create_or_update_record_in_dns_provider(self) -> None:
+        self.assert_managed_here()
         result = False
         if provider := get_dns_provider(self.dns_zone):
             result = provider.ensure_dns_record(
@@ -241,7 +248,11 @@ def confirm_managed_records(owner_doctype: str, owner: str) -> bool:
 
 
 def verify_all_dns_records() -> None:
-    for name in frappe.get_all("DNS Record", pluck="name"):
+    for name in frappe.get_all(
+        "DNS Record",
+        or_filters=[["managed_by_doctype", "is", "not set"], ["managed_by_doctype", "=", OWNER_DOCTYPE]],
+        pluck="name",
+    ):
         frappe.get_doc("DNS Record", name).verify_dns_record(save=True)
 
 

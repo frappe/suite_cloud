@@ -6,81 +6,46 @@ Module `suite_cloud.api.tenant`. The conventions are in the [overview](README.md
 
 `GET tenant.ping`
 
-Confirms the credentials and returns the tenant profile, including where its mail lives.
+Checks the credentials and returns the tenant profile.
 
 ```json
 {
   "tenant": "0199e1a2-3b4c-7d5e-8f60-123456789abc",
-  "cluster": "c1.frappemail.com",
   "status": "Active",
   "title": "Acme",
   "contact_email": "it@acme.example",
   "enabled": true,
   "allowed_ips": ["203.0.113.10/32"],
-  "jmap_url": "https://c1.frappemail.com",
-  "mail_hostname": "c1.frappemail.com",
-  "limits": {
-    "max_domains": 5,
-    "max_accounts": 100,
-    "max_groups": 20,
-    "max_mailing_lists": 20,
-    "max_disk_gb": 500,
-    "default_daily_send_limit": 50,
-    "send_limits": [50, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000],
-    "custom_send_limits": false
-  },
-  "usage": {
-    "domains": 2,
-    "accounts": 41,
-    "groups": 3,
-    "mailing_lists": 1,
-    "used_disk_bytes": 734003200,
-    "emails_sent": 182
-  }
+  "has_mail": true,
+  "limits": {"max_disk_gb": 500},
+  "usage": {"emails_sent": 182}
 }
 ```
 
-`status` is `Active`, `Suspended` or `Archived`. `cluster`, `jmap_url` and `mail_hostname` are `null` until an operator sets the tenant up for Mail; until then every mail call answers a 422 `MailNotConfiguredError`, while the tenant calls on this page keep working. A limit of `null` means no limit. `max_disk_gb` is the disk the tenant's plan includes; it does not cap the quotas of the tenant's accounts and groups. `default_daily_send_limit` is the [send limit](accounts.md#send-limits) a new account starts at (`null` until the tenant has a cluster), `send_limits` the values an account's limit may take (empty until then), and `custom_send_limits` says whether the tenant may set an account's limit itself. `used_disk_bytes` is the figure [`get_disk_usage`](#get_disk_usage) answers, or `null` when the mail server cannot answer. `emails_sent` counts the emails the tenant's sites sent through Suite Cloud this calendar month, by when each was sent; see [Email](email.md).
+`has_mail` is `true` when `get_mail_settings` has something to return. `max_disk_gb` is the disk of the tenant's plan, and 0 means unlimited. It does not limit the quotas of the tenant's accounts. `emails_sent` counts the [emails](email.md) that the tenant's sites sent through Suite Cloud this calendar month.
 
-## `get_disk_usage`
+The mail limits and the mail usage are in Mailroom's `tenant.ping`.
 
-`GET tenant.get_disk_usage`
+## `get_mail_settings`
 
-| Parameter | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `fresh` | boolean | `false` | Asks the mail server now instead of answering from the cache |
+`GET tenant.get_mail_settings`
 
-Answers the disk the tenant's accounts and groups use together, as the mail server reports it:
+Returns what the tenant's site needs to use mail:
 
 ```json
 {
-  "used_disk_bytes": 734003200,
-  "fetched_at": "2026-03-04T05:06:07Z"
+  "mailroom_url": "https://mailroom.example.com",
+  "mail_tenant": "01a23124-8a71-73aa-bcb8-9cbb1eadb3f6",
+  "mail_tenant_secret": "…",
+  "jmap_url": "https://mail.bom.example.com"
 }
 ```
 
-Suite Cloud asks the mail server for every account and group of the tenant in as few calls as the server allows, then keeps the sum for 5 minutes. A call inside that time answers the kept figure and `fetched_at` says when it was read. `fresh` reads the mail server again and replaces the kept figure. When the mail server cannot answer, the call fails with a 503 and nothing is kept, so a partial sum is never served.
+The site uses `mail_tenant` and `mail_tenant_secret` for Mailroom's tenant API, at `mailroom_url`. `jmap_url` is the mail server. It is `null` until the Mail Tenant has a cluster.
 
-## `get_send_usage`
+Call it when the site's Suite Cloud credentials change. Call it again when Mailroom refuses the mail credentials, because an operator can replace the secret. Store the secret encrypted, and do not write it to a log.
 
-`GET tenant.get_send_usage`
-
-| Parameter | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `months` | integer | `12` | UTC months to answer, this one included, at most 24 |
-
-Answers the recipients the tenant's accounts sent per UTC month, newest first. A month with nothing sent is left out:
-
-```json
-{
-  "months": [
-    {"month": "2026-11", "sent": 18240},
-    {"month": "2026-10", "sent": 51003}
-  ]
-}
-```
-
-A month sums the days Suite Cloud keeps, so it reaches back only as far as the Sending Usage Retention, 90 days by default; an older month comes back partly or not at all. A deleted account's usage stays in its tenant's months. [`get_send_usage`](accounts.md#get_send_usage) on an account answers its days.
+A tenant without mail gets a 422 `MailNotConfiguredError`.
 
 ## `update_tenant_profile`
 
@@ -91,4 +56,4 @@ A month sums the days Suite Cloud keeps, so it reaches back only as far as the S
 | `title` | string | The tenant's workspace name, shown to operators. It cannot be empty. |
 | `contact_email` | string | Where Suite Cloud sends tenant-specific notices. An empty string puts it back to the owner's email. |
 
-Only the fields passed change. Returns the tenant profile as `ping` does. The Suite app sends both fields whenever its settings change.
+Only the fields that you pass change. Suite Cloud sends them to Mailroom too. Returns the tenant profile, as `ping` does.
