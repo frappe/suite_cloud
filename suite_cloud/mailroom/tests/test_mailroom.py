@@ -103,9 +103,8 @@ class TestMailTenants(HostingFixtures, IntegrationTestCase):
         return frappe.db.get_value("Suite Tenant", self.tenant.name, "mail_sync_key")
 
     def test_a_mail_tenant_is_created_once(self) -> None:
-        self.assertEqual(
-            (self.remote["reference"], self.remote["limits"]), (self.tenant.name, {"max_disk_gb": 5})
-        )
+        # The disk of the plan is for every service, so it is not sent as the mail disk quota.
+        self.assertEqual((self.remote["reference"], self.remote["limits"]), (self.tenant.name, {}))
         self.assertEqual(
             (self.tenant.mail_tenant_status, self.tenant.jmap_url), ("Active", self.remote["jmap_url"])
         )
@@ -146,15 +145,15 @@ class TestMailTenants(HostingFixtures, IntegrationTestCase):
                 )
 
     def test_changes_reach_mailroom(self) -> None:
-        self.tenant.update({"title": "Renamed", "contact_email": "ops@example.test", "max_disk_gb": 9})
+        self.tenant.update({"title": "Renamed", "contact_email": "ops@example.test"})
         self.tenant.save()
         self.assertEqual(
-            (self.remote["title"], self.remote["contact_email"], self.remote["limits"]),
-            ("Renamed", "ops@example.test", {"max_disk_gb": 9}),
+            (self.remote["title"], self.remote["contact_email"]), ("Renamed", "ops@example.test")
         )
         self.assertIsNone(self.pending())
         self.mailroom.calls.clear()
-        self.tenant.allowed_ips = "203.0.113.9"  # each app has its own list
+        # Each app has its own list, and the disk of the plan is not a mail disk quota.
+        self.tenant.update({"allowed_ips": "203.0.113.9", "max_disk_gb": 9})
         self.tenant.save()
         self.assertEqual(self.mailroom.calls, [])
 

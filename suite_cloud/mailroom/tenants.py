@@ -1,5 +1,6 @@
 """Each Suite Tenant's Mail Tenant in Mailroom. Suite Cloud creates it, keeps its id and secret for
-the tenant's site, and keeps its status, title, contact and disk in step with the Suite Tenant's.
+the tenant's site, and keeps its status, title and contact in step with the Suite Tenant's. The disk
+of the plan stays here: in Mailroom a disk quota is what a tenant's mail accounts share out.
 
 A change is saved here first and then sent in a job, so it never waits for Mailroom. Until Mailroom
 confirms it, ``mail_sync_key`` is set and the job runs again every five minutes.
@@ -14,7 +15,7 @@ from suite_cloud.hosting import checkpoint, commit, run_in_background
 from suite_cloud.mailroom import MailroomError, MailroomRejectedError
 
 DOCTYPE = "Suite Tenant"
-SYNCED_FIELDS = ("title", "contact_email", "max_disk_gb", "enabled")
+SYNCED_FIELDS = ("title", "contact_email", "enabled")
 # Written only here and by the Suite Tenant's actions; a save of the document leaves them alone.
 STATE_FIELDS = (
     "mail_tenant",
@@ -74,7 +75,6 @@ def get_profile(tenant) -> dict:
     return {
         "title": tenant.title,
         "contact_email": tenant.contact_email or frappe.db.get_value("User", tenant.user, "email"),
-        "limits": {"max_disk_gb": tenant.max_disk_gb or 0},
     }
 
 
