@@ -231,8 +231,10 @@ def resume_requests() -> None:
 def ensure_user(request) -> str:
     """The signing-up user, as a Website User holding the Suite Tenant role."""
 
-    if frappe.db.exists("User", request.email):
-        user = frappe.get_doc("User", request.email)
+    if name := frappe.db.get_value("User", {"email": request.email}):
+        if name in frappe.STANDARD_USERS:
+            frappe.throw(_("{0} can't be used to sign up.").format(request.email))
+        user = frappe.get_doc("User", name)
         if TENANT_ROLE not in {row.role for row in user.roles}:
             user.append_roles(TENANT_ROLE)
             user.save(ignore_permissions=True)

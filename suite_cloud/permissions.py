@@ -8,6 +8,7 @@ see everything.
 
 import frappe
 from frappe import _
+from frappe.utils import get_email_address
 
 TENANT_ROLE = "Suite Tenant"
 
@@ -58,7 +59,9 @@ def has_tenant_document_permission(doc, ptype: str | None = None, user: str | No
 
 def assert_can_own(user: str) -> None:
     if not frappe.db.exists("Has Role", {"parent": user, "role": TENANT_ROLE}):
-        frappe.throw(_("{0} needs the {1} role to own a tenant.").format(user, TENANT_ROLE))
+        frappe.throw(
+            _("{0} needs the {1} role to own a tenant.").format(get_email_address(user), TENANT_ROLE)
+        )
 
 
 def keep_owner_role(doc, method: str | None = None) -> None:
@@ -67,4 +70,4 @@ def keep_owner_role(doc, method: str | None = None) -> None:
     if TENANT_ROLE in {row.role for row in doc.roles}:
         return
     if frappe.db.exists("Suite Tenant", {"user": doc.name}):
-        frappe.throw(_("{0} owns a Suite Tenant and must keep the {1} role.").format(doc.name, TENANT_ROLE))
+        frappe.throw(_("{0} owns a Suite Tenant and must keep the {1} role.").format(doc.email, TENANT_ROLE))
