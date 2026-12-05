@@ -161,16 +161,18 @@ def configure(site) -> bool:
 
 
 def configure_suite(site, client) -> None:
-    """The site gets the Suite Tenant's id and secret only. When they are saved, it checks them with
-    Suite Cloud and asks for its mail settings (``tenant.get_mail_settings``)."""
+    """The site gets the Suite Tenant's id and secret only. It then checks them with Suite Cloud and
+    asks for its mail settings (``tenant.get_mail_settings``)."""
 
     ensure_mail_tenant(site.tenant, site.region)
-    push_tenant_credentials(client, frappe.get_doc("Suite Tenant", site.tenant))
-    # Suite's own check, for credentials that did not change: it reads the mail settings again.
+    push_tenant_credentials(site, client, frappe.get_doc("Suite Tenant", site.tenant))
     client.run_doc_method("Suite Settings", "Suite Settings", "validate_suite_cloud_credentials")
 
 
-def push_tenant_credentials(client, tenant) -> None:
+def push_tenant_credentials(site, client, tenant) -> None:
+    """Suite reads its credentials from its site config, which Pilot writes. A Suite from before
+    that reads Suite Settings first, so they go there too; a newer one ignores them there."""
+
     suite_cloud_url = get_config("public_url") or frappe.utils.get_url()
     if not is_reachable_url(suite_cloud_url):
         raise SiteSetupError(
@@ -179,15 +181,15 @@ def push_tenant_credentials(client, tenant) -> None:
                 "Settings, e.g. a tunnel's address on a development machine."
             ).format(suite_cloud_url)
         )
+    credentials = {
+        "suite_cloud_url": suite_cloud_url,
+        "suite_cloud_tenant": tenant.name,
+        "suite_cloud_secret": tenant.get_password("secret"),
+    }
+    site.get_pilot_client().update_site_config(site.hostname, credentials)
     client.set_single(
         "Suite Settings",
-        {
-            "suite_cloud_url": suite_cloud_url,
-            "suite_cloud_tenant": tenant.name,
-            "suite_cloud_secret": tenant.get_password("secret"),
-            "workspace_name": tenant.title,
-            "contact_email": tenant.contact_email,
-        },
+        {**credentials, "workspace_name": tenant.title, "contact_email": tenant.contact_email},
     )
 
 

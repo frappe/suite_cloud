@@ -148,6 +148,7 @@ class FakePilot:
         self.taken: set[str] = set()  # labels another server holds
         self.attached: dict[str, set] = {}
         self.primary: dict[str, str] = {}
+        self.site_configs: dict[str, dict] = {}
         self.token = "token-1"
         self.not_ready = False
         self.hold_tasks = False
@@ -224,6 +225,9 @@ class FakePilot:
 
     def site_login_url(self, site: str) -> str:
         return f"https://{site}/app?sid=admin-sid"
+
+    def update_site_config(self, site: str, values: dict) -> None:
+        self.site_configs.setdefault(site, {}).update(values)
 
     def get_task(self, task_id: str) -> dict:
         return dict(self.tasks[task_id])

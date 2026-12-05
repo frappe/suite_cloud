@@ -154,10 +154,12 @@ class TestTenantGuards(HostingFixtures, IntegrationTestCase):
         self.assertRaisesRegex(frappe.ValidationError, "Drop the tenant's site", self.tenant.delete)
 
     def test_a_rotated_secret_reaches_the_active_site(self) -> None:
-        self.tenant.create_hosted_site("acme")
+        name = self.tenant.create_hosted_site("acme")
 
         secret = self.tenant.rotate_secret()
 
+        hostname = frappe.db.get_value("Suite Site", name, "hostname")
+        self.assertEqual(self.pilot.site_configs[hostname]["suite_cloud_secret"], secret)
         self.assertEqual(self.site_api.singles["Suite Settings"]["suite_cloud_secret"], secret)
 
     def test_a_secret_that_cannot_be_pushed_reconfigures_the_site(self) -> None:

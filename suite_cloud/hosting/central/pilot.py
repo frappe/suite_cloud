@@ -78,6 +78,11 @@ class PilotClient:
 
         return self.request("POST", f"/api/v1/sites/{quote(site)}/login")["url"]
 
+    def update_site_config(self, site: str, values: dict) -> None:
+        """Merges the values into the site's ``site_config.json``. Pilot never gives a secret back."""
+
+        self.request("PATCH", f"/api/v1/sites/{quote(site)}/configuration", json=values)
+
     # --- tasks ------------------------------------------------------------------
 
     def get_task(self, task_id: str) -> dict:
