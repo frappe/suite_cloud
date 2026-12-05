@@ -160,7 +160,7 @@ class TestTenantGuards(HostingFixtures, IntegrationTestCase):
 
         hostname = frappe.db.get_value("Suite Site", name, "hostname")
         self.assertEqual(self.pilot.site_configs[hostname]["suite_cloud_secret"], secret)
-        self.assertEqual(self.site_api.singles["Suite Settings"]["suite_cloud_secret"], secret)
+        self.assertNotIn(secret, self.site_api.singles["Suite Settings"].values())
 
     def test_a_secret_that_cannot_be_pushed_reconfigures_the_site(self) -> None:
         name = self.tenant.create_hosted_site("acme")

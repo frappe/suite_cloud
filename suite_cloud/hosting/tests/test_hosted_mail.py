@@ -47,14 +47,14 @@ class TestHostedMail(HostingFixtures, IntegrationTestCase):
         self.assertEqual(tenant.get_password("mail_tenant_secret"), secret)
 
     def test_the_site_gets_only_the_suite_tenant_s_credentials(self) -> None:
-        self.claim()
-        settings = self.site_api.singles["Suite Settings"]
-        self.assertEqual(settings["suite_cloud_tenant"], self.tenant.name)
+        site = self.claim()
+        config = self.pilot.site_configs[site.hostname]
+        self.assertEqual(config["suite_cloud_tenant"], self.tenant.name)
         self.assertNotIn("Mail Settings", self.site_api.singles)
         mail_tenant = self.mailroom.tenants[
             frappe.db.get_value("Suite Tenant", self.tenant.name, "mail_tenant")
         ]
-        self.assertNotIn(mail_tenant["secret"], str(self.site_api.singles))
+        self.assertNotIn(mail_tenant["secret"], str((config, self.site_api.singles)))
 
     def test_every_step_completes_with_the_owner_invited(self) -> None:
         request = self.request(label="acme")
