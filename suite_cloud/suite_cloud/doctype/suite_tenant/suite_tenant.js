@@ -27,7 +27,7 @@ function rotate_secret(frm) {
 			frappe.msgprint({
 				title: __('New secret'),
 				indicator: 'green',
-				message: __('Tenant {0}<br>Secret {1}<br>Copy both into Suite Settings; the secret is not shown again.', [
+				message: __('Tenant {0}<br>Secret {1}<br>Set both in the site config of the Suite site; the secret is not shown again.', [
 					frappe.utils.escape_html(frm.doc.name),
 					frappe.utils.escape_html(r.message),
 				]),

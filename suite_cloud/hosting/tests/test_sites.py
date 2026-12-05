@@ -35,9 +35,15 @@ class TestSuiteSite(HostingFixtures, IntegrationTestCase):
         site = self.site(name)
         self.assertEqual(name, pooled.name)
         self.assertEqual((site.status, site.tenant, site.label), ("Active", self.tenant.name, "acme"))
-        settings = self.site_api.singles["Suite Settings"]
-        self.assertEqual(settings["suite_cloud_tenant"], self.tenant.name)
-        self.assertEqual(settings["suite_cloud_secret"], self.tenant.get_password("secret"))
+        credentials = {
+            "suite_cloud_url": "https://cloud.frappe.test",
+            "suite_cloud_tenant": self.tenant.name,
+            "suite_cloud_secret": self.tenant.get_password("secret"),
+        }
+        self.assertEqual(self.pilot.site_configs[site.hostname], credentials)
+        settings = self.site_api.singles["Suite Settings"]  # where a Suite from before reads them
+        self.assertEqual({key: settings[key] for key in credentials}, credentials)
+        self.assertEqual(settings["workspace_name"], self.tenant.title)
         methods = [call[0] for call in self.site_api.calls]
         self.assertEqual(methods, ["validate_suite_cloud_credentials"])  # the owner onboards in Suite
         self.assertFalse([key for key in self.site_api.docs if key[0] == "User"])  # Suite creates the owner
@@ -154,9 +160,8 @@ class TestSuiteSite(HostingFixtures, IntegrationTestCase):
         with patch("frappe.utils.get_url", return_value="https://cloud.example.com"):
             capacity.claim_site(self.tenant.name, "acme", REGION)
 
-        self.assertEqual(
-            self.site_api.singles["Suite Settings"]["suite_cloud_url"], "https://cloud.example.com"
-        )
+        (config,) = self.pilot.site_configs.values()
+        self.assertEqual(config["suite_cloud_url"], "https://cloud.example.com")
 
     def test_only_addresses_a_server_elsewhere_can_reach_are_given(self) -> None:
         for url, reachable in (

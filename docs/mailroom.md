@@ -6,7 +6,7 @@
 
 1. A signup, or **Create Hosted Site** on a Suite Tenant, makes Suite Cloud create a Mail Tenant in Mailroom. The ID of the Suite Tenant is its reference.
 2. Suite Cloud saves the ID and the secret of the Mail Tenant on the Suite Tenant. Then it assigns a site.
-3. Suite Cloud gives the site the ID and the secret of the **Suite Tenant** only.
+3. Suite Cloud gives the site the ID and the secret of the **Suite Tenant** only. Pilot writes them to the site's `site_config.json`, where Suite reads them.
 4. The site checks these credentials with Suite Cloud and calls [`get_mail_settings`](api/tenant.md#get_mail_settings). Then it calls Mailroom and the mail server directly.
 5. Suite Cloud asks Mailroom for the site's mail domain, `<label>.<tenant mail zone>`, until it is live. Mailroom publishes its DNS records. Then Suite Cloud invites the owner.
 
