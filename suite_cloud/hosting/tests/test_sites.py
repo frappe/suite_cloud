@@ -41,9 +41,10 @@ class TestSuiteSite(HostingFixtures, IntegrationTestCase):
             "suite_cloud_secret": self.tenant.get_password("secret"),
         }
         self.assertEqual(self.pilot.site_configs[site.hostname], credentials)
-        settings = self.site_api.singles["Suite Settings"]  # where a Suite from before reads them
-        self.assertEqual({key: settings[key] for key in credentials}, credentials)
-        self.assertEqual(settings["workspace_name"], self.tenant.title)
+        self.assertEqual(
+            self.site_api.singles["Suite Settings"],
+            {"workspace_name": self.tenant.title, "contact_email": self.tenant.contact_email},
+        )
         methods = [call[0] for call in self.site_api.calls]
         self.assertEqual(methods, ["validate_suite_cloud_credentials"])  # the owner onboards in Suite
         self.assertFalse([key for key in self.site_api.docs if key[0] == "User"])  # Suite creates the owner

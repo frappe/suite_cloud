@@ -170,8 +170,8 @@ def configure_suite(site, client) -> None:
 
 
 def push_tenant_credentials(site, client, tenant) -> None:
-    """Suite reads its credentials from its site config, which Pilot writes. A Suite from before
-    that reads Suite Settings first, so they go there too; a newer one ignores them there."""
+    """Suite reads its credentials from its site config, which Pilot writes. The workspace's name
+    and contact email are in its Suite Settings."""
 
     suite_cloud_url = get_config("public_url") or frappe.utils.get_url()
     if not is_reachable_url(suite_cloud_url):
@@ -188,8 +188,7 @@ def push_tenant_credentials(site, client, tenant) -> None:
     }
     site.get_pilot_client().update_site_config(site.hostname, credentials)
     client.set_single(
-        "Suite Settings",
-        {**credentials, "workspace_name": tenant.title, "contact_email": tenant.contact_email},
+        "Suite Settings", {"workspace_name": tenant.title, "contact_email": tenant.contact_email}
     )
 
 
