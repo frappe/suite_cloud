@@ -16,7 +16,6 @@
   "last_synced_at",
   "hosting_section",
   "proxy_zone",
-  "site_ips",
   "column_break_hosting",
   "mail_region"
  ],
@@ -97,12 +96,6 @@
    "read_only": 1
   },
   {
-   "description": "One IP or CIDR range per line: where the sites of this region call from when not from a public address of their server, such as a NAT gateway. The secrets of their tenants then work only from these addresses and their server's.",
-   "fieldname": "site_ips",
-   "fieldtype": "Small Text",
-   "label": "Site IP Addresses"
-  },
-  {
    "fieldname": "column_break_hosting",
    "fieldtype": "Column Break"
   },
@@ -115,7 +108,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-07 09:45:00.000000",
+ "modified": "2026-12-01 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Hosting",
  "name": "Region",

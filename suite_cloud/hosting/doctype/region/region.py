@@ -8,7 +8,6 @@ from frappe.utils import cint, now
 from suite_cloud import mailroom
 from suite_cloud.hosting import central
 from suite_cloud.mailroom import MailroomError
-from suite_cloud.suite_cloud.doctype.suite_tenant.suite_tenant import parse_networks
 
 SYNCED_FIELDS = ("display_name", "provider", "country_code", "status")
 
@@ -31,13 +30,11 @@ class Region(Document):
         proxy_zone: DF.Data | None
         reachable: DF.Check
         region: DF.Data
-        site_ips: DF.SmallText | None
         status: DF.Data | None
     # end: auto-generated types
 
     def validate(self) -> None:
         self.proxy_zone = (self.proxy_zone or "").strip().lower().strip(".") or None
-        self.site_ips = "\n".join(str(network) for network in parse_networks(self.site_ips)) or None
 
 
 @frappe.whitelist()

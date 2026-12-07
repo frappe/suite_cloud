@@ -120,7 +120,7 @@
    "permlevel": 1
   },
   {
-   "description": "Where the tenant's hosted site calls from: the public addresses of its server and the Site IP Addresses of its region. Suite Cloud sets them and gives them to Mailroom.",
+   "description": "The public addresses of the server of the tenant's hosted site. Suite Cloud sets them and gives them to Mailroom.",
    "fieldname": "site_ips",
    "fieldtype": "Small Text",
    "label": "Site IP Addresses",

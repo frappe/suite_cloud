@@ -120,12 +120,11 @@ class SuiteSite(Document):
 
     @property
     def ip_addresses(self) -> str:
-        """Where the site's requests come from, one address or range per line: the public addresses
-        of its server and its region's own. Blank when neither is known."""
+        """The public addresses of the site's server, one per line. Blank when it has none."""
 
         fields = ("public_ipv4", "public_ipv6")
         server = frappe.get_cached_value("Virtual Machine", self.virtual_machine, fields) or ()
-        return "\n".join(filter(None, (*server, frappe.get_cached_value("Region", self.region, "site_ips"))))
+        return "\n".join(filter(None, server))
 
     @property
     def follow_up_skip_reason(self) -> str | None:
@@ -148,7 +147,7 @@ class SuiteSite(Document):
     def pending_follow_ups(self) -> list[tuple[str, object]]:
         steps = []
         if self.ip_addresses != (frappe.get_cached_value("Suite Tenant", self.tenant, "site_ips") or ""):
-            steps.append((_("Allowed addresses"), sites.allow_addresses))  # a server or region changed
+            steps.append((_("Allowed addresses"), sites.allow_addresses))  # the server's changed
         if not self.mail_domain_verified:
             steps.append((_("Mail"), mail.ensure))
         elif not self.owner_invite:

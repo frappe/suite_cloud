@@ -172,9 +172,9 @@ def configure_suite(site, client) -> None:
 
 
 def allow_addresses(site) -> bool:
-    """The tenant's secrets then work only from the site's addresses, here and in Mailroom, whose
-    own list this replaces. Mailroom goes first, so the list saved here is one that Mailroom took.
-    With no known address, the tenant and Mailroom keep their own lists."""
+    """The tenant's secrets then work only from the public addresses of the site's server, here and
+    in Mailroom, whose own list this replaces. Mailroom goes first, so the list saved here is one
+    that Mailroom took. With no public address, the tenant and Mailroom keep their own lists."""
 
     addresses = site.ip_addresses
     tenant = frappe.get_doc("Suite Tenant", site.tenant)
