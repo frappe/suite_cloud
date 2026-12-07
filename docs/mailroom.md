@@ -10,7 +10,9 @@
 4. The site checks these credentials with Suite Cloud and calls [`get_mail_settings`](api/tenant.md#get_mail_settings). Then it calls Mailroom and the mail server directly.
 5. Suite Cloud asks Mailroom for the site's mail domain, `<label>.<tenant mail zone>`, until it is live. Mailroom publishes its DNS records. Then Suite Cloud invites the owner.
 
-Suite Cloud and Mailroom each have their own secret and **Allowed IP Addresses** for a tenant.
+Suite Cloud and Mailroom each have their own secret and **Allowed IP Addresses** for a tenant. A list that an operator enters in one app does not go to the other.
+
+**The addresses of a hosted site** are the public addresses of its server and the **Site IP Addresses** of its Region. Suite Cloud saves them as the **Site IP Addresses** of the Suite Tenant, and sends them to Mailroom, where they replace the Allowed IP Addresses of the Mail Tenant. Both secrets then work only from these addresses. Suite Cloud's secret also works from the tenant's own Allowed IP Addresses. Suite Cloud sets the addresses before it gives the site its credentials. When the addresses of a server or a Region change, the tenants of their sites follow within five minutes. A site with no known address changes neither list, so any address can use its secrets. The addresses of a dropped site stay until the tenant's next site replaces them.
 
 **While Mailroom is not available**, signups and new sites wait, and go on by themselves. A missing or refused API key has the same effect. Each request and site shows what it waits for. Sites that are set up keep working.
 
@@ -22,6 +24,7 @@ Suite Cloud and Mailroom each have their own secret and **Allowed IP Addresses**
 2. In **Suite Cloud Settings > Mailroom**, enter the **Mailroom URL**, **Mailroom API Key** and **Mailroom API Secret**. Sites use this URL too, so they must be able to reach it. It must start with `https://`, except in developer mode.
 3. Save, and click **Mailroom > Test Mailroom Connection**. This also reads the Tenant Mail Zone. Suite Cloud reads it again every hour.
 4. In each Region, select the **Mail Region**. A blank one uses Mailroom's default cluster.
+5. In each Region, enter the **Site IP Addresses**, if its sites call from an address that is not a public address of their server, such as a NAT gateway. Leave them blank when you do not know the address. A wrong list keeps the sites out of Suite Cloud and Mailroom, and each app's Error Log then names the address that it refused.
 
 The site zone and the tenant mail zone can be the same. Site domains then go under `sites`, for example `acme.sites.example.com`. No tenant can have the code of a mail region as its label, or that code with a number, because clusters have these names.
 

@@ -15,6 +15,7 @@
   "access_section",
   "secret",
   "allowed_ips",
+  "site_ips",
   "plan_section",
   "max_disk_gb",
   "mail_tab",
@@ -112,11 +113,19 @@
    "permlevel": 1
   },
   {
-   "description": "One IP or CIDR range per line. Only these addresses can use the secret. Blank allows any.",
+   "description": "One IP or CIDR range per line. Only these addresses and the Site IP Addresses can use the secret. With neither, any address can.",
    "fieldname": "allowed_ips",
    "fieldtype": "Small Text",
    "label": "Allowed IP Addresses",
    "permlevel": 1
+  },
+  {
+   "description": "Where the tenant's hosted site calls from: the public addresses of its server and the Site IP Addresses of its region. Suite Cloud sets them and gives them to Mailroom.",
+   "fieldname": "site_ips",
+   "fieldtype": "Small Text",
+   "label": "Site IP Addresses",
+   "permlevel": 1,
+   "read_only": 1
   },
   {
    "fieldname": "plan_section",
@@ -213,7 +222,7 @@
    "link_fieldname": "tenant"
   }
  ],
- "modified": "2026-12-01 18:00:00.000000",
+ "modified": "2026-12-07 09:45:00.000000",
  "modified_by": "Administrator",
  "module": "Suite Cloud",
  "name": "Suite Tenant",

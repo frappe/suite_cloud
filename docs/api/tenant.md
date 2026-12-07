@@ -22,7 +22,7 @@ Checks the credentials and returns the tenant profile.
 }
 ```
 
-`has_mail` is `true` when `get_mail_settings` has something to return. `max_disk_gb` is the disk of the tenant's plan, and 0 means unlimited. It does not limit the quotas of the tenant's accounts. `emails_sent` counts the [emails](email.md) that the tenant's sites sent through Suite Cloud this calendar month.
+`allowed_ips` are the only addresses that can use the secret: the Allowed IP Addresses of the tenant and the addresses of its hosted site. An empty list allows any address. `has_mail` is `true` when `get_mail_settings` has something to return. `max_disk_gb` is the disk of the tenant's plan, and 0 means unlimited. It does not limit the quotas of the tenant's accounts. `emails_sent` counts the [emails](email.md) that the tenant's sites sent through Suite Cloud this calendar month.
 
 The mail limits and the mail usage are in Mailroom's `tenant.ping`.
 

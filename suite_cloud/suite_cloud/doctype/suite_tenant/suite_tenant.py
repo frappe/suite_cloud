@@ -32,6 +32,7 @@ class SuiteTenant(Document):
     if TYPE_CHECKING:
         from frappe.types import DF
 
+        allowed_ips: DF.SmallText | None
         archived_at: DF.Datetime | None
         contact_email: DF.Data | None
         delete_mail_data: DF.Check
@@ -43,6 +44,7 @@ class SuiteTenant(Document):
         mail_tenant_secret: DF.Password | None
         mail_tenant_status: DF.Data | None
         max_disk_gb: DF.Float
+        site_ips: DF.SmallText | None
         user: DF.Link
         secret: DF.Password | None
         title: DF.Data
@@ -239,10 +241,16 @@ class SuiteTenant(Document):
         )
         return {host.lower() for host in [*(s.hostname for s in sites), *domains] if host}
 
+    @property
+    def allowed_networks(self) -> list:
+        """The operator's list and the addresses of the tenant's hosted site."""
+
+        return parse_networks("\n".join(filter(None, (self.allowed_ips, self.site_ips))))
+
     def allows_ip(self, ip: str | None) -> bool:
         """Whether a request from ``ip`` may use the tenant's secret. No list means any address."""
 
-        networks = parse_networks(self.allowed_ips)
+        networks = self.allowed_networks
         if not networks:
             return True
         try:
@@ -258,7 +266,7 @@ class SuiteTenant(Document):
             "title": self.title,
             "contact_email": self.contact_email,
             "enabled": bool(self.enabled),
-            "allowed_ips": self.allowed_ips.split("\n") if self.allowed_ips else [],
+            "allowed_ips": [str(network) for network in self.allowed_networks],
             "has_mail": bool(self.mail_tenant),
             "limits": {"max_disk_gb": self.max_disk_gb},
             "usage": {"emails_sent": self.sent_email_count()},

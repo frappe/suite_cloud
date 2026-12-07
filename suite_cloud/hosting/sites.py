@@ -15,6 +15,7 @@ from frappe.utils import add_to_date, cint, get_datetime, now, now_datetime
 from frappe.utils.background_jobs import get_job_status
 from rq.job import JobStatus
 
+from suite_cloud import mailroom
 from suite_cloud.hosting import (
     begin_step,
     checkpoint,
@@ -165,8 +166,24 @@ def configure_suite(site, client) -> None:
     asks for its mail settings (``tenant.get_mail_settings``)."""
 
     ensure_mail_tenant(site.tenant, site.region)
+    allow_addresses(site)  # before the site calls: its tenant's last site may have called from elsewhere
     push_tenant_credentials(site, client, frappe.get_doc("Suite Tenant", site.tenant))
     client.run_doc_method("Suite Settings", "Suite Settings", "validate_suite_cloud_credentials")
+
+
+def allow_addresses(site) -> bool:
+    """The tenant's secrets then work only from the site's addresses, here and in Mailroom, whose
+    own list this replaces. Mailroom goes first, so the list saved here is one that Mailroom took.
+    With no known address, the tenant and Mailroom keep their own lists."""
+
+    addresses = site.ip_addresses
+    tenant = frappe.get_doc("Suite Tenant", site.tenant)
+    if addresses != (tenant.site_ips or ""):
+        client = mailroom.get_mailroom_client()
+        client.update_tenant(tenant.mail_tenant, allowed_ips=addresses.splitlines())
+        tenant.db_set("site_ips", addresses, update_modified=False)
+        checkpoint()
+    return True
 
 
 def push_tenant_credentials(site, client, tenant) -> None:

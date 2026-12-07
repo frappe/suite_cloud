@@ -98,7 +98,14 @@ def make_region(**fields):
     region = (
         frappe.get_doc("Region", REGION) if frappe.db.exists("Region", REGION) else frappe.new_doc("Region")
     )
-    region.update({"region": REGION, "enabled": 1, "proxy_zone": PROXY_ZONE, "mail_region": "blr", **fields})
+    values = {
+        "region": REGION,
+        "enabled": 1,
+        "proxy_zone": PROXY_ZONE,
+        "mail_region": "blr",
+        "site_ips": None,
+    }
+    region.update({**values, **fields})
     region.save()
     return region
 
