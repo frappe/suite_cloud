@@ -10,7 +10,9 @@
 4. The site checks these credentials with Suite Cloud and calls [`get_mail_settings`](api/tenant.md#get_mail_settings). Then it calls Mailroom and the mail server directly.
 5. Suite Cloud asks Mailroom for the site's mail domain, `<label>.<tenant mail zone>`, until it is live. Mailroom publishes its DNS records. Then Suite Cloud invites the owner.
 
-Suite Cloud and Mailroom each have their own secret and **Allowed IP Addresses** for a tenant.
+Suite Cloud and Mailroom each have their own secret and **Allowed IP Addresses** for a tenant. A list that an operator enters in one app does not go to the other.
+
+**The addresses of a hosted site** are the public addresses of its server. Suite Cloud saves them as the **Site IP Addresses** of the Suite Tenant, and sends them to Mailroom, where they replace the Allowed IP Addresses of the Mail Tenant. Both secrets then work only from these addresses. Suite Cloud's secret also works from the tenant's own Allowed IP Addresses. Suite Cloud sets the addresses before it gives the site its credentials. When a site moves to another server, or the addresses of its server change, its tenant follows within five minutes. A site whose server has no public address changes neither list, so any address can use its secrets. The addresses of a dropped site stay until the tenant's next site replaces them.
 
 **While Mailroom is not available**, signups and new sites wait, and go on by themselves. A missing or refused API key has the same effect. Each request and site shows what it waits for. Sites that are set up keep working.
 

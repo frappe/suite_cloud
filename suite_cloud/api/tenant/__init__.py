@@ -119,7 +119,7 @@ def _resolve_tenant():
     if via_secret and not tenant.allows_ip(request_ip):
         # A secret copied out of a tenant's config is worthless from anywhere but the tenant's own servers.
         # Either the secret has leaked or the tenant moved servers; operators need to know which.
-        log_refusal_once(tenant.name, request_ip, ", ".join((tenant.allowed_ips or "").split("\n")))
+        log_refusal_once(tenant.name, request_ip, ", ".join(str(n) for n in tenant.allowed_networks))
         frappe.throw(
             _("Tenant {0} does not accept requests from this address.").format(tenant.name),
             TenantAddressError,

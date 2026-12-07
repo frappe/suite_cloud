@@ -16,8 +16,9 @@ from suite_cloud.mailroom import MailroomError, MailroomRejectedError
 
 DOCTYPE = "Suite Tenant"
 SYNCED_FIELDS = ("title", "contact_email", "enabled")
-# Written only here and by the Suite Tenant's actions; a save of the document leaves them alone.
+# Written only by jobs and the Suite Tenant's actions; a save of the document leaves them alone.
 STATE_FIELDS = (
+    "site_ips",
     "mail_tenant",
     "mail_tenant_secret",
     "mail_tenant_status",

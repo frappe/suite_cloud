@@ -284,16 +284,20 @@ class TestMailTenants(HostingFixtures, IntegrationTestCase):
         frappe.db.set_value(
             "Suite Tenant",
             other.name,
-            {"mail_tenant_status": "Suspended", "mail_sync_key": "waiting", "delete_mail_data": 1},
+            {
+                "mail_tenant_status": "Suspended",
+                "mail_sync_key": "waiting",
+                "delete_mail_data": 1,
+                "site_ips": "203.0.113.5",
+            },
             update_modified=False,
         )
         form.allowed_ips = "203.0.113.9"
         form.save()
+        fields = ["mail_tenant_status", "mail_sync_key", "delete_mail_data", "site_ips"]
         self.assertEqual(
-            frappe.db.get_value(
-                "Suite Tenant", other.name, ["mail_tenant_status", "mail_sync_key", "delete_mail_data"]
-            ),
-            ("Suspended", "waiting", 1),
+            frappe.db.get_value("Suite Tenant", other.name, fields),
+            ("Suspended", "waiting", 1, "203.0.113.5"),
         )
 
 

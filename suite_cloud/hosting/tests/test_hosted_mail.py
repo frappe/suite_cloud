@@ -19,9 +19,13 @@ EMAIL = "mail-signup@frappe.test"
 class TestHostedMail(HostingFixtures, IntegrationTestCase):
     def setUp(self) -> None:
         self.setup_hosting(site_dns_zone=None)  # the site domain has its own tests
-        self.make_vm()
+        self.vm = self.make_vm()
         self.tenant = self.make_hosted_tenant()
         frappe.db.delete("Suite Tenant", {"user": EMAIL})
+
+    def set_public_address(self, address: str | None) -> None:
+        self.central.servers[self.vm.central_resource_id]["public_ipv4"] = address
+        self.vm.sync_status()
 
     def claim(self):
         return self.site(capacity.claim_site(self.tenant.name, "acme", REGION))
@@ -55,6 +59,50 @@ class TestHostedMail(HostingFixtures, IntegrationTestCase):
             frappe.db.get_value("Suite Tenant", self.tenant.name, "mail_tenant")
         ]
         self.assertNotIn(mail_tenant["secret"], str((config, self.site_api.singles)))
+
+    def test_the_secrets_work_only_from_the_public_addresses_of_the_server(self) -> None:
+        self.set_public_address("203.0.113.5")
+        self.tenant.db_set("allowed_ips", "192.0.2.1")  # the operator's own
+        self.claim()
+        tenant = frappe.get_doc("Suite Tenant", self.tenant.name)
+        self.assertEqual(tenant.site_ips, "203.0.113.5")
+        for address, allowed in (("203.0.113.5", True), ("192.0.2.1", True), ("192.0.2.2", False)):
+            with self.subTest(address):
+                self.assertEqual(tenant.allows_ip(address), allowed)
+        # The operator's list is Suite Cloud's own, so Mailroom gets the server's addresses only.
+        self.assertEqual(self.mailroom.tenants[tenant.mail_tenant]["allowed_ips"], ["203.0.113.5"])
+
+    def test_a_server_with_no_public_address_changes_no_list(self) -> None:
+        self.tenant.db_set("allowed_ips", "192.0.2.1")
+        site = self.claim()
+        tenant = frappe.get_doc("Suite Tenant", self.tenant.name)
+        self.assertEqual((site.status, tenant.site_ips), ("Active", None))
+        self.assertNotIn("update_tenant", self.mailroom.names())
+        self.assertFalse(tenant.allows_ip("203.0.113.5"))
+
+    def test_the_lists_follow_the_addresses_of_the_server(self) -> None:
+        self.set_public_address("203.0.113.5")
+        site = self.claim()
+        mail_tenant = self.mailroom.tenants[
+            frappe.db.get_value("Suite Tenant", self.tenant.name, "mail_tenant")
+        ]
+        self.set_public_address("203.0.113.6")
+        self.mailroom.down = True
+        sites.provision(site.name)
+        site = self.site(site.name)
+        self.assertEqual(site.status, "Active")
+        self.assertIn("Allowed addresses: waiting: down", site.error)
+        # Until Mailroom takes the new list, both keep the old one.
+        self.assertEqual(frappe.db.get_value("Suite Tenant", self.tenant.name, "site_ips"), "203.0.113.5")
+        self.mailroom.down = False
+        sites.provision(site.name)
+        self.assertIsNone(self.site(site.name).error)
+        self.assertEqual(frappe.db.get_value("Suite Tenant", self.tenant.name, "site_ips"), "203.0.113.6")
+        self.assertEqual(mail_tenant["allowed_ips"], ["203.0.113.6"])
+        self.set_public_address(None)  # any address can use the secrets again
+        sites.provision(site.name)
+        self.assertFalse(frappe.db.get_value("Suite Tenant", self.tenant.name, "site_ips"))
+        self.assertEqual(mail_tenant["allowed_ips"], [])
 
     def test_every_step_completes_with_the_owner_invited(self) -> None:
         request = self.request(label="acme")
