@@ -14,6 +14,7 @@ frappe.ui.form.on('Suite Cloud Settings', {
 		// Asked when the picker is used, not on every load: Central may be slow or unset.
 		frm.fields_dict.central_team.$input.off('focus.central').on('focus.central', () => load_central_teams(frm))
 		frm.add_custom_button(__('Test Mailroom Connection'), () => test_mailroom_connection(frm), __('Mailroom'))
+		frm.add_custom_button(__('Test Flock Connection'), () => test_flock_connection(frm), __('Flock'))
 		frm.add_custom_button(__('Test Central Connection'), () => test_central_connection(frm), __('Frappe Cloud'))
 		frm.add_custom_button(
 			__('Sync Regions'),
@@ -51,6 +52,16 @@ function test_central_connection(frm) {
 			title: __('Central connection works'),
 			indicator: 'green',
 			message: `<pre>${frappe.utils.escape_html(JSON.stringify(r.message, null, 2))}</pre>`,
+		}),
+	)
+}
+
+function test_flock_connection(frm) {
+	frm.call({ doc: frm.doc, method: 'test_flock_connection', freeze: true, freeze_message: __('Connecting...') }).then((r) =>
+		frappe.msgprint({
+			title: __('Flock connection works'),
+			indicator: 'green',
+			message: __('Flock knows this Suite Cloud as provisioner {0}.', [frappe.utils.escape_html(r.message.provisioner)]),
 		}),
 	)
 }

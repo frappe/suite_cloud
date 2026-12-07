@@ -29,6 +29,8 @@ jobs:
             tests: suite_cloud/tests
           - name: Mailroom
             tests: suite_cloud/mailroom/tests
+          - name: Flock
+            tests: suite_cloud/flock/tests
           - name: Hosting
             tests: suite_cloud/hosting/tests
 

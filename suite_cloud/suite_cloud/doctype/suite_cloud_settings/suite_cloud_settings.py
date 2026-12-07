@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
+import re
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -13,6 +15,7 @@ from suite_cloud.utils import clear_config_cache
 # Set all together or not at all; the form marks them with the same rule (mandatory_depends_on).
 CENTRAL_CONNECTION_FIELDS = ("central_url", "central_team", "central_api_key", "central_api_secret")
 MAILROOM_CONNECTION_FIELDS = ("mailroom_url", "mailroom_api_key", "mailroom_api_secret")
+FLOCK_CONNECTION_FIELDS = ("flock_url", "flock_provisioner_token")
 
 
 class SuiteCloudSettings(Document):
@@ -41,6 +44,9 @@ class SuiteCloudSettings(Document):
         default_dns_ttl: DF.Int
         default_region: DF.Link | None
         disk_per_site_gb: DF.Int
+        flock_environment: DF.Data | None
+        flock_provisioner_token: DF.Password | None
+        flock_url: DF.Data | None
         mailroom_api_key: DF.Data | None
         mailroom_api_secret: DF.Password | None
         mailroom_url: DF.Data | None
@@ -63,6 +69,7 @@ class SuiteCloudSettings(Document):
         if self.public_url:
             self.public_url = self.public_url.strip().rstrip("/")
         self.validate_mailroom()
+        self.validate_flock()
         self.validate_tenant_email_accounts()
         self.validate_hosting()
 
@@ -78,6 +85,23 @@ class SuiteCloudSettings(Document):
         if self.has_value_changed("mailroom_url") and self.mailroom_url:
             if not self.mailroom_url.startswith("https://") and not frappe.conf.developer_mode:
                 frappe.throw(_("The Mailroom URL must start with https://."))
+
+    def validate_flock(self) -> None:
+        """The provisioner token and the tenants' Flock secrets travel to this address."""
+
+        if self.flock_url:
+            self.flock_url = self.flock_url.strip().rstrip("/")
+        self.flock_environment = (self.flock_environment or "").strip() or "production"
+        if not re.fullmatch(r"[a-z][a-z0-9-]{0,47}", self.flock_environment):
+            frappe.throw(_("The Flock Environment takes lowercase letters, digits and hyphens."))
+        if self.has_value_changed("flock_environment") and frappe.db.exists(
+            "Suite Tenant", {"flock_project": ["is", "set"]}
+        ):
+            frappe.throw(_("Tenants already have Flock projects in this environment."))
+        self.validate_connection(FLOCK_CONNECTION_FIELDS, _("Flock"))
+        if self.has_value_changed("flock_url") and self.flock_url:
+            if not self.flock_url.startswith("https://") and not frappe.conf.developer_mode:
+                frappe.throw(_("The Flock URL must start with https://."))
 
     def validate_tenant_email_accounts(self) -> None:
         seen = set()
@@ -154,6 +178,22 @@ class SuiteCloudSettings(Document):
     @property
     def is_mailroom_configured(self) -> bool:
         return all(self.get(f) for f in MAILROOM_CONNECTION_FIELDS)
+
+    @property
+    def is_flock_configured(self) -> bool:
+        return all(self.get(f) for f in FLOCK_CONNECTION_FIELDS)
+
+    @frappe.whitelist()
+    def test_flock_connection(self) -> dict:
+        """Checks the saved provisioner token."""
+
+        frappe.only_for("System Manager")
+        from suite_cloud import flock
+
+        try:
+            return flock.get_flock_client().ping()
+        except flock.FlockError as e:
+            frappe.throw(str(e))
 
     @frappe.whitelist()
     def test_mailroom_connection(self) -> dict:

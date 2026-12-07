@@ -17,6 +17,11 @@ frappe.ui.form.on('Suite Tenant', {
 		} else if (frm.doc.status === 'Active') {
 			frm.add_custom_button(__('Create Mail Tenant'), () => create_mail_tenant(frm), __('Actions'))
 		}
+		if (frm.doc.flock_project) {
+			frm.add_custom_button(__('Rotate Flock Secret'), () => rotate_flock_secret(frm), __('Actions'))
+		} else if (frm.doc.status === 'Active') {
+			frm.add_custom_button(__('Create Flock Project'), () => create_flock_project(frm), __('Actions'))
+		}
 	},
 })
 
@@ -46,6 +51,18 @@ function rotate_mail_secret(frm) {
 		frm
 			.call({ doc: frm.doc, method: 'rotate_mail_secret', freeze: true, freeze_message: __('Issuing a new secret...') })
 			.then(() => frappe.show_alert({ message: __('The mail secret was replaced.'), indicator: 'green' })),
+	)
+}
+
+function create_flock_project(frm) {
+	frm.call({ doc: frm.doc, method: 'create_flock_project', freeze: true, freeze_message: __('Creating the Flock project...') }).then(() => frm.reload_doc())
+}
+
+function rotate_flock_secret(frm) {
+	frappe.confirm(__('Issue a new Flock secret for {0}? The current one stops working at once.', [frm.doc.title]), () =>
+		frm
+			.call({ doc: frm.doc, method: 'rotate_flock_secret', freeze: true, freeze_message: __('Issuing a new secret...') })
+			.then(() => frappe.show_alert({ message: __('The Flock secret was replaced.'), indicator: 'green' })),
 	)
 }
 

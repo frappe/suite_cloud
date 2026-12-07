@@ -15,6 +15,7 @@ CONFIG_KEYS = (
     "public_url",
     "acme_contact_email",
     "mailroom_url",
+    "flock_url",
     "central_url",
     "central_team",
     "central_api_key",

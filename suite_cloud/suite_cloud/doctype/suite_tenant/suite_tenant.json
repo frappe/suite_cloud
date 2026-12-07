@@ -26,7 +26,15 @@
   "mail_tenant_secret",
   "mail_sync_error",
   "mail_sync_key",
-  "delete_mail_data"
+  "delete_mail_data",
+  "meet_tab",
+  "flock_project",
+  "flock_project_status",
+  "flock_site_uuid",
+  "column_break_meet",
+  "flock_secret",
+  "flock_sync_error",
+  "flock_sync_key"
  ],
  "fields": [
   {
@@ -212,6 +220,69 @@
    "no_copy": 1,
    "permlevel": 1,
    "read_only": 1
+  },
+  {
+   "fieldname": "meet_tab",
+   "fieldtype": "Tab Break",
+   "label": "Meet"
+  },
+  {
+   "description": "The tenant's project in Flock, which runs its Meet calls.",
+   "fieldname": "flock_project",
+   "fieldtype": "Data",
+   "label": "Flock Project",
+   "no_copy": 1,
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "description": "The status that Flock last confirmed.",
+   "fieldname": "flock_project_status",
+   "fieldtype": "Data",
+   "label": "Flock Project Status",
+   "no_copy": 1,
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "description": "How Flock names this tenant's site. Derived from the tenant's id.",
+   "fieldname": "flock_site_uuid",
+   "fieldtype": "Data",
+   "label": "Flock Site UUID",
+   "no_copy": 1,
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_meet",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "The tenant's site gets this from Suite Cloud.",
+   "fieldname": "flock_secret",
+   "fieldtype": "Password",
+   "label": "Flock Secret",
+   "no_copy": 1,
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "description": "Why Flock did not take the last change. It is sent again every five minutes.",
+   "fieldname": "flock_sync_error",
+   "fieldtype": "Small Text",
+   "label": "Flock Sync Error",
+   "no_copy": 1,
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "flock_sync_key",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Flock Sync Key",
+   "no_copy": 1,
+   "permlevel": 1,
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,
@@ -222,7 +293,7 @@
    "link_fieldname": "tenant"
   }
  ],
- "modified": "2026-12-07 09:45:00.000000",
+ "modified": "2026-12-07 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Suite Cloud",
  "name": "Suite Tenant",

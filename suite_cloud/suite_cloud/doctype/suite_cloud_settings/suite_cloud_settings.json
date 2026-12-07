@@ -52,7 +52,12 @@
   "tenant_mail_zone",
   "column_break_mailroom",
   "mailroom_api_key",
-  "mailroom_api_secret"
+  "mailroom_api_secret",
+  "flock_tab",
+  "flock_url",
+  "flock_environment",
+  "column_break_flock",
+  "flock_provisioner_token"
  ],
  "fields": [
   {
@@ -360,12 +365,43 @@
    "fieldtype": "Password",
    "label": "Mailroom API Secret",
    "mandatory_depends_on": "eval:doc.mailroom_url || doc.mailroom_api_key || doc.mailroom_api_secret"
+  },
+  {
+   "fieldname": "flock_tab",
+   "fieldtype": "Tab Break",
+   "label": "Flock"
+  },
+  {
+   "description": "The media platform that runs Meet, e.g. https://flock.example.com. Tenants' sites use this address too.",
+   "fieldname": "flock_url",
+   "fieldtype": "Data",
+   "label": "Flock URL",
+   "mandatory_depends_on": "eval:doc.flock_url || doc.flock_provisioner_token",
+   "options": "URL"
+  },
+  {
+   "default": "production",
+   "description": "Flock names each site by its UUID and this environment. Use another one for a staging Suite Cloud that shares a Flock.",
+   "fieldname": "flock_environment",
+   "fieldtype": "Data",
+   "label": "Flock Environment"
+  },
+  {
+   "fieldname": "column_break_flock",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "A provisioner token from Flock's control host (provision provisioner-issue). It can create and manage every tenant's project.",
+   "fieldname": "flock_provisioner_token",
+   "fieldtype": "Password",
+   "label": "Flock Provisioner Token",
+   "mandatory_depends_on": "eval:doc.flock_url || doc.flock_provisioner_token"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-01 18:00:00.000000",
+ "modified": "2026-12-07 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Suite Cloud",
  "name": "Suite Cloud Settings",

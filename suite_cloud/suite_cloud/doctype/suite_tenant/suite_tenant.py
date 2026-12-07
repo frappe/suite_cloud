@@ -11,6 +11,8 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, flt, get_first_day, now, now_datetime, today
 
+from suite_cloud.flock import FlockError
+from suite_cloud.flock import projects as flock_projects
 from suite_cloud.hosting import checkpoint
 from suite_cloud.mailroom import MailroomError, tenants
 from suite_cloud.permissions import TENANT_ROLE, assert_can_own
@@ -19,6 +21,12 @@ from suite_cloud.utils import get_config, log_exception
 
 class MailNotConfiguredError(frappe.ValidationError):
     """The tenant has no Mail Tenant yet, so its site has no mail to set up."""
+
+    http_status_code = 422
+
+
+class MeetNotConfiguredError(frappe.ValidationError):
+    """The tenant has no Flock project yet, so its site has no Meet to set up."""
 
     http_status_code = 422
 
@@ -37,6 +45,12 @@ class SuiteTenant(Document):
         contact_email: DF.Data | None
         delete_mail_data: DF.Check
         enabled: DF.Check
+        flock_project: DF.Data | None
+        flock_project_status: DF.Data | None
+        flock_secret: DF.Password | None
+        flock_site_uuid: DF.Data | None
+        flock_sync_error: DF.SmallText | None
+        flock_sync_key: DF.Data | None
         jmap_url: DF.Data | None
         mail_sync_error: DF.SmallText | None
         mail_sync_key: DF.Data | None
@@ -81,7 +95,11 @@ class SuiteTenant(Document):
         The row is locked, so no job writes them before this save is done."""
 
         stored = frappe.db.get_value(
-            self.doctype, self.name, tenants.STATE_FIELDS, as_dict=True, for_update=True
+            self.doctype,
+            self.name,
+            (*tenants.STATE_FIELDS, *flock_projects.STATE_FIELDS),
+            as_dict=True,
+            for_update=True,
         )
         self.update(stored or {})
 
@@ -89,6 +107,8 @@ class SuiteTenant(Document):
         before = self.get_doc_before_save()
         if before and any(before.get(field) != self.get(field) for field in tenants.SYNCED_FIELDS):
             tenants.request_sync(self)
+        if before and before.enabled != self.enabled:
+            flock_projects.request_sync(self)
 
     def on_trash(self) -> None:
         self.assert_no_live_site()
@@ -159,6 +179,28 @@ class SuiteTenant(Document):
             tenants.ensure_mail_tenant(self.name)
 
     @frappe.whitelist()
+    def create_flock_project(self) -> None:
+        """For a tenant whose site Suite Cloud does not host, or one that has none yet."""
+
+        frappe.only_for("System Manager")
+        if not flock_projects.flock.is_configured():
+            frappe.throw(_("Set the Flock connection in Suite Cloud Settings first."))
+        with desk_errors():
+            flock_projects.ensure_flock_project(self.name)
+
+    @frappe.whitelist()
+    def rotate_flock_secret(self) -> None:
+        """The old secret stops at once. A hosted site is told to get the new one from Suite Cloud;
+        any other site gets it when Flock refuses the old one."""
+
+        frappe.only_for("System Manager")
+        self.assert_meet_configured()
+        with desk_errors():
+            flock_projects.rotate_secret(self)
+        if site := self.get_live_site():
+            push_secret_to_site(site)
+
+    @frappe.whitelist()
     def rotate_mail_secret(self) -> None:
         """The old secret stops at once. A hosted site is told to get the new one from Suite Cloud;
         any other site gets it when Mailroom refuses the old one."""
@@ -180,6 +222,7 @@ class SuiteTenant(Document):
             frappe.throw(_("An archived tenant cannot be suspended."))
         self.db_set({"status": "Suspended"})
         tenants.request_sync(self)
+        flock_projects.request_sync(self)
 
     @frappe.whitelist()
     def resume(self) -> None:
@@ -188,6 +231,7 @@ class SuiteTenant(Document):
             frappe.throw(_("An archived tenant cannot be resumed."))
         self.db_set({"enabled": 1, "status": "Active"})
         tenants.request_sync(self)
+        flock_projects.request_sync(self)
 
     @frappe.whitelist()
     def archive(self, delete_data: bool = False) -> None:
@@ -200,6 +244,7 @@ class SuiteTenant(Document):
         if delete_data:
             self.db_set("delete_mail_data", 1)
         tenants.request_sync(self)
+        flock_projects.request_sync(self)
 
     # --- limits -----------------------------------------------------------------
 
@@ -222,6 +267,22 @@ class SuiteTenant(Document):
             "mail_tenant_secret": self.get_password("mail_tenant_secret"),
             "jmap_url": self.jmap_url,
         }
+
+    def get_meet_settings(self) -> dict:
+        """What the tenant's site needs to run Meet calls on Flock."""
+
+        self.assert_meet_configured()
+        return {
+            "flock_url": get_config("flock_url"),
+            "flock_project": self.flock_project,
+            "flock_secret": self.get_password("flock_secret"),
+        }
+
+    def assert_meet_configured(self) -> None:
+        if not self.flock_project:
+            frappe.throw(
+                _("Tenant {0} is not set up for Meet yet.").format(self.name), MeetNotConfiguredError
+            )
 
     def assert_mail_configured(self) -> None:
         if not self.mail_tenant:
@@ -268,6 +329,7 @@ class SuiteTenant(Document):
             "enabled": bool(self.enabled),
             "allowed_ips": [str(network) for network in self.allowed_networks],
             "has_mail": bool(self.mail_tenant),
+            "has_meet": bool(self.flock_project),
             "limits": {"max_disk_gb": self.max_disk_gb},
             "usage": {"emails_sent": self.sent_email_count()},
         }
@@ -275,11 +337,11 @@ class SuiteTenant(Document):
 
 @contextmanager
 def desk_errors() -> Iterator[None]:
-    """Mailroom's refusals and outages as messages for the operator who clicked."""
+    """Mailroom's and Flock's refusals and outages as messages for the operator who clicked."""
 
     try:
         yield
-    except MailroomError as e:
+    except (MailroomError, FlockError) as e:
         frappe.throw(str(e))
 
 
