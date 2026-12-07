@@ -183,7 +183,7 @@ class TestSuiteSite(HostingFixtures, IntegrationTestCase):
         site = frappe.get_doc({"doctype": "Suite Site", "region": REGION}).insert()
         self.site_api.run_doc_method = lambda doctype, name, method, **kwargs: (_ for _ in ()).throw(
             SiteUnavailableError(
-                "Suite Cloud is unreachable; try again shortly.", "SuiteCloudUnavailableError", 503
+                "The service is unreachable; try again shortly.", "SuiteCloudUnavailableError", 503
             )
         )
 
@@ -191,7 +191,8 @@ class TestSuiteSite(HostingFixtures, IntegrationTestCase):
 
         site.reload()
         self.assertEqual(site.status, "Configuring")
-        self.assertIn("Waiting: Suite Cloud is unreachable", site.error)
+        self.assertIn("Waiting: The service is unreachable", site.error)
+        self.assertIn("SuiteCloudUnavailableError", site.error)
 
     def test_active_comes_before_the_site_domain(self) -> None:
         self.pilot.attached = None  # any domain call would fail
