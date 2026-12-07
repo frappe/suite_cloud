@@ -14,8 +14,10 @@ TIMEOUT = 60
 
 
 class SiteError(Exception):
+    """What a site answered. Its message carries the error type: the site words it for its own users."""
+
     def __init__(self, message: str, error_type: str | None = None, status: int | None = None) -> None:
-        super().__init__(message)
+        super().__init__(f"{message} ({error_type})" if error_type else message)
         self.error_type = error_type
         self.status = status
 
