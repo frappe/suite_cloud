@@ -239,6 +239,15 @@ def get_mail_settings() -> dict:
     return current_tenant().get_mail_settings()
 
 
+@frappe.whitelist(methods=["GET"])
+@tenant_api
+def get_meet_settings() -> dict:
+    """What the tenant's site needs to run Meet calls: Flock's URL, and its project's id and secret.
+    The site asks when its own credentials are saved, and when Flock refuses the secret it has."""
+
+    return current_tenant().get_meet_settings()
+
+
 @frappe.whitelist(methods=["PATCH"])
 @tenant_api
 def update_tenant_profile(title: str | None = None, contact_email: str | None = None) -> dict:

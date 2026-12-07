@@ -39,6 +39,8 @@ scheduler_events = {
     "cron": {
         "*/5 * * * *": [
             "suite_cloud.mailroom.tenants.sync_pending_tenants",
+            "suite_cloud.flock.projects.sync_pending_projects",
+            "suite_cloud.flock.projects.backfill_projects",
             "suite_cloud.hosting.machines.refresh_fleet",
             "suite_cloud.hosting.sites.poll_pending_sites",
             "suite_cloud.hosting.doctype.suite_tenant_request.suite_tenant_request.resume_requests",
