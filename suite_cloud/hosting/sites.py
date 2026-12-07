@@ -15,6 +15,7 @@ from frappe.utils import add_to_date, cint, get_datetime, now, now_datetime
 from frappe.utils.background_jobs import get_job_status
 from rq.job import JobStatus
 
+from suite_cloud.flock import projects as flock_projects
 from suite_cloud.hosting import (
     begin_step,
     checkpoint,
@@ -165,6 +166,7 @@ def configure_suite(site, client) -> None:
     asks for its mail settings (``tenant.get_mail_settings``)."""
 
     ensure_mail_tenant(site.tenant, site.region)
+    flock_projects.ensure_quietly(site.tenant)  # Meet waits for the backfill job instead of the site
     push_tenant_credentials(site, client, frappe.get_doc("Suite Tenant", site.tenant))
     client.run_doc_method("Suite Settings", "Suite Settings", "validate_suite_cloud_credentials")
 
