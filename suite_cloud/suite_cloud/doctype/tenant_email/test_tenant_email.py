@@ -117,7 +117,8 @@ class TestTenantEmail(IntegrationTestCase):
         message = self.sent_message()
         self.assertEqual(message["Subject"], "Ana shared a file with you")
         logo = next(part for part in message.walk() if part.get_content_type() == "image/png")
-        self.assertEqual(logo.get_filename(), "drive.png")
+        with open(frappe.get_app_path("suite_cloud", "public", "images", "emails", "drive.png"), "rb") as f:
+            self.assertEqual(logo.get_content(), f.read())
         self.assertIn(f"cid:{logo['Content-ID'].strip('<>')}", message.get_body(("html",)).get_content())
 
     def test_the_tenant_title_and_the_accounts_reply_to_when_set(self) -> None:
