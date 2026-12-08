@@ -1,6 +1,7 @@
 """Each Suite Tenant's Mail Tenant in Mailroom. Suite Cloud creates it, keeps its id and secret for
 the tenant's site, and keeps its status, title and contact in step with the Suite Tenant's. The disk
-of the plan stays here: in Mailroom a disk quota is what a tenant's mail accounts share out.
+of the plan stays here: in Mailroom a disk quota is what a tenant's mail accounts share out, so the
+Mail Tenant is created without one. Its other limits are those Mailroom gives a new tenant.
 
 A change is saved here first and then sent in a job, so it never waits for Mailroom. Until Mailroom
 confirms it, ``mail_sync_key`` is set and the job runs again every five minutes.
@@ -16,6 +17,8 @@ from suite_cloud.mailroom import MailroomError, MailroomRejectedError
 
 DOCTYPE = "Suite Tenant"
 SYNCED_FIELDS = ("title", "contact_email", "enabled")
+# Named as 0, a limit is unlimited; one that is not named starts low and Mailroom raises it with age.
+NEW_TENANT_LIMITS = {"max_disk_gb": 0}
 # Written only by jobs and the Suite Tenant's actions; a save of the document leaves them alone.
 STATE_FIELDS = (
     "site_ips",
@@ -46,7 +49,7 @@ def ensure_mail_tenant(name: str, region: str | None = None) -> None:
         frappe.throw(_("Only an active tenant gets a Mail Tenant."))
     mail_region = region and frappe.db.get_value("Region", region, "mail_region")
     created = mailroom.get_mailroom_client().create_tenant(
-        tenant.name, mail_region=mail_region or None, **get_profile(tenant)
+        tenant.name, mail_region=mail_region or None, limits=NEW_TENANT_LIMITS, **get_profile(tenant)
     )
     tenant.db_set(
         {
