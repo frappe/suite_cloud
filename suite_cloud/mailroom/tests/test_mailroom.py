@@ -103,9 +103,10 @@ class TestMailTenants(HostingFixtures, IntegrationTestCase):
         return frappe.db.get_value("Suite Tenant", self.tenant.name, "mail_sync_key")
 
     def test_a_mail_tenant_is_created_once(self) -> None:
-        # The disk of the plan is for every service, so the Mail Tenant is created with no disk quota.
+        # The disk of the plan is for every service, so it is not sent as the mail disk quota.
         self.assertEqual(
-            (self.remote["reference"], self.remote["limits"]), (self.tenant.name, {"max_disk_gb": 0})
+            (self.remote["reference"], self.remote["limits"]),
+            (self.tenant.name, {"default_disk_quota_gb": 1}),
         )
         self.assertEqual(
             (self.tenant.mail_tenant_status, self.tenant.jmap_url), ("Active", self.remote["jmap_url"])
