@@ -29,6 +29,7 @@ jobs:
             tests: suite_cloud/tests
           - name: DocTypes
             tests: suite_cloud/*/doctype/*
+            frappe_assets: true
           - name: Mailroom
             tests: suite_cloud/mailroom/tests
           - name: Flock
@@ -99,6 +100,12 @@ jobs:
           bench --site test_site install-app suite_cloud
         env:
           CI: "Yes"
+
+      # Frappe inlines its built email stylesheet into every email it renders.
+      - name: Build Frappe Assets
+        if: matrix.frappe_assets
+        working-directory: /home/runner/frappe-bench
+        run: bench build --app frappe
 
       - name: Run ${{ matrix.name }} Tests
         working-directory: /home/runner/frappe-bench
