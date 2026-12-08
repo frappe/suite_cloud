@@ -20,13 +20,15 @@ jobs:
     # The MariaDB client of Ubuntu 26.04 requires TLS, which the MariaDB service does not have.
     runs-on: ubuntu-24.04
 
-    # One runner per tests folder.
+    # One runner per tests folder; DocTypes covers the tests that sit beside a DocType.
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: Core
             tests: suite_cloud/tests
+          - name: DocTypes
+            tests: suite_cloud/*/doctype/*
           - name: Mailroom
             tests: suite_cloud/mailroom/tests
           - name: Flock
