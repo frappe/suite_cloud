@@ -108,6 +108,7 @@ class TestMailTenants(HostingFixtures, IntegrationTestCase):
             (self.remote["reference"], self.remote["limits"]),
             (self.tenant.name, {"default_disk_quota_gb": 1}),
         )
+        self.assertEqual(self.remote["client_type"], "Suite Cloud")
         self.assertEqual(
             (self.tenant.mail_tenant_status, self.tenant.jmap_url), ("Active", self.remote["jmap_url"])
         )

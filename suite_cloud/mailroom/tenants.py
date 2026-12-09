@@ -19,6 +19,7 @@ DOCTYPE = "Suite Tenant"
 SYNCED_FIELDS = ("title", "contact_email", "enabled")
 # Mailroom's disk for a new tenant is 1 GB for each account and group, and each needs a disk quota.
 NEW_TENANT_LIMITS = {"default_disk_quota_gb": 1}
+CLIENT_TYPE = "Suite Cloud"  # what Mailroom records as the client of a tenant
 # Written only by jobs and the Suite Tenant's actions; a save of the document leaves them alone.
 STATE_FIELDS = (
     "site_ips",
@@ -49,7 +50,11 @@ def ensure_mail_tenant(name: str, region: str | None = None) -> None:
         frappe.throw(_("Only an active tenant gets a Mail Tenant."))
     mail_region = region and frappe.db.get_value("Region", region, "mail_region")
     created = mailroom.get_mailroom_client().create_tenant(
-        tenant.name, mail_region=mail_region or None, limits=NEW_TENANT_LIMITS, **get_profile(tenant)
+        tenant.name,
+        mail_region=mail_region or None,
+        limits=NEW_TENANT_LIMITS,
+        client_type=CLIENT_TYPE,
+        **get_profile(tenant),
     )
     tenant.db_set(
         {
