@@ -66,7 +66,7 @@ class FakeMailroom:
                 "status": "Active",
                 "jmap_url": "https://mail.blr.example.test",
                 "limits": values.get("limits") or {},
-                "client_type": values.get("client_type", "Others"),
+                "client_type": values.get("client_type", "Other"),
                 "usage": {"domains": 0},
             }
             self.tenants[tenant["tenant"]] = tenant
