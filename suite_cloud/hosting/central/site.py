@@ -65,10 +65,6 @@ class SiteClient:
             "POST", f"/api/v2/document/{quote(doctype)}/{quote(name)}/method/{method}", json=kwargs
         )
 
-    def ensure_user(self, values: dict) -> None:
-        if not self.get_doc("User", values["email"]):
-            self.create_doc("User", values)
-
     # --- transport ----------------------------------------------------------------
 
     def request(self, verb: str, path: str, **kwargs):
