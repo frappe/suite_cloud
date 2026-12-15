@@ -53,6 +53,17 @@
   "column_break_mailroom",
   "mailroom_api_key",
   "mailroom_api_secret",
+  "mail_tenant_limits_section",
+  "mail_tenant_max_accounts",
+  "mail_tenant_max_domains",
+  "mail_tenant_max_groups",
+  "mail_tenant_max_mailing_lists",
+  "mail_tenant_raise_limits_with_age",
+  "column_break_mail_tenant_limits",
+  "mail_tenant_max_daily_send_limit",
+  "mail_tenant_default_daily_send_limit",
+  "mail_tenant_max_disk_gb",
+  "mail_tenant_default_disk_quota_gb",
   "flock_tab",
   "flock_url",
   "flock_environment",
@@ -354,7 +365,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "API key of a Mailroom user that has only the Mailroom Client role.",
+   "description": "API key of a Mailroom user that has only the Mailroom Client and Mailroom Trusted Client roles.",
    "fieldname": "mailroom_api_key",
    "fieldtype": "Data",
    "label": "Mailroom API Key",
@@ -396,12 +407,78 @@
    "fieldtype": "Password",
    "label": "Flock Provisioner Token",
    "mandatory_depends_on": "eval:doc.flock_url || doc.flock_provisioner_token"
+  },
+  {
+   "collapsible": 0,
+   "description": "What Suite Cloud gives each new Mail Tenant. 0 means unlimited.",
+   "fieldname": "mail_tenant_limits_section",
+   "fieldtype": "Section Break",
+   "label": "Mail Tenant Limits"
+  },
+  {
+   "default": "500",
+   "fieldname": "mail_tenant_max_accounts",
+   "fieldtype": "Int",
+   "label": "Max Mailboxes"
+  },
+  {
+   "fieldname": "mail_tenant_max_domains",
+   "fieldtype": "Int",
+   "label": "Max Domains"
+  },
+  {
+   "fieldname": "mail_tenant_max_groups",
+   "fieldtype": "Int",
+   "label": "Max Groups"
+  },
+  {
+   "fieldname": "mail_tenant_max_mailing_lists",
+   "fieldtype": "Int",
+   "label": "Max Mailing Lists"
+  },
+  {
+   "default": "0",
+   "description": "Off, the limits here hold. On, Mailroom replaces them with its own, which rise with the tenant's age.",
+   "fieldname": "mail_tenant_raise_limits_with_age",
+   "fieldtype": "Check",
+   "label": "Raise Limits With Age"
+  },
+  {
+   "fieldname": "column_break_mail_tenant_limits",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1000",
+   "description": "Recipients a day: the most an admin can give one mailbox.",
+   "fieldname": "mail_tenant_max_daily_send_limit",
+   "fieldtype": "Int",
+   "label": "Max Daily Send Limit"
+  },
+  {
+   "default": "1000",
+   "description": "Recipients a day for a new mailbox: one of Mailroom's send limits, such as 500 or 1000. 0 leaves it to Mailroom.",
+   "fieldname": "mail_tenant_default_daily_send_limit",
+   "fieldtype": "Int",
+   "label": "Default Daily Send Limit"
+  },
+  {
+   "description": "The mail disk of a tenant. 0 leaves the plan's disk to Suite, which counts mail and Drive together. Mailroom takes it only from a client with the Mailroom Trusted Client role.",
+   "fieldname": "mail_tenant_max_disk_gb",
+   "fieldtype": "Float",
+   "label": "Total Disk Quota (GB)"
+  },
+  {
+   "default": "50",
+   "description": "The disk of a new mailbox or group.",
+   "fieldname": "mail_tenant_default_disk_quota_gb",
+   "fieldtype": "Float",
+   "label": "Default Disk Quota (GB)"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-07 12:00:00.000000",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Suite Cloud",
  "name": "Suite Cloud Settings",

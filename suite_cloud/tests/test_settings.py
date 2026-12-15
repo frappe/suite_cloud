@@ -24,6 +24,36 @@ class TestSuiteCloudSettings(IntegrationTestCase):
             self.assertFalse(public_url)
             self.assertEqual(ttl, self.settings.default_dns_ttl)
 
+    def test_mail_tenant_limits_start_with_the_plan_s(self) -> None:
+        meta = frappe.get_meta("Suite Cloud Settings")
+        defaults = {
+            "max_accounts": "500",
+            "max_daily_send_limit": "1000",
+            "default_daily_send_limit": "1000",
+            "default_disk_quota_gb": "50",
+            "raise_limits_with_age": "0",
+        }
+        for name, default in defaults.items():
+            with self.subTest(name=name):
+                self.assertEqual(meta.get_field(f"mail_tenant_{name}").default, default)
+        for name in ("max_domains", "max_groups", "max_mailing_lists", "max_disk_gb"):
+            with self.subTest(name=name):
+                self.assertFalse(meta.get_field(f"mail_tenant_{name}").default)  # unlimited
+
+    def test_mail_tenant_limits_are_refused_when_mailroom_would_refuse_them(self) -> None:
+        settings = frappe.get_single("Suite Cloud Settings")
+        settings.validate_mail_tenant_limits()  # the defaults
+        cases = (
+            {"mail_tenant_max_accounts": -1},
+            {"mail_tenant_max_daily_send_limit": 500, "mail_tenant_default_daily_send_limit": 1000},
+            {"mail_tenant_max_disk_gb": 20, "mail_tenant_default_disk_quota_gb": 50},
+        )
+        for values in cases:
+            with self.subTest(values=values):
+                settings = frappe.get_single("Suite Cloud Settings")
+                settings.update(values)
+                self.assertRaises(frappe.ValidationError, settings.validate_mail_tenant_limits)
+
     def test_unknown_config_key_throws(self) -> None:
         self.assertRaises(frappe.ValidationError, get_config, "root_domain_name")
 

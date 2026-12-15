@@ -16,11 +16,23 @@ Suite Cloud and Mailroom each have their own secret and **Allowed IP Addresses**
 
 **While Mailroom is not available**, signups and new sites wait, and go on by themselves. A missing or refused API key has the same effect. Each request and site shows what it waits for. Sites that are set up keep working.
 
-**Suite Cloud owns** the status, title and contact email of a tenant. A change takes effect here at once, and then goes to Mailroom. Until Mailroom confirms it, Suite Cloud sends it again every five minutes, and **Mailroom Sync Error** shows why. Suite Cloud sends a status only when it changes here, so an edit does not resume a tenant that Mailroom's operators suspended. **Mailroom owns** the mail limits, clusters and mail data. The **Total Disk Quota** of a Suite Tenant is the disk of its plan for all services, so Suite Cloud does not send it to Mailroom, where a disk quota is shared out among the mail accounts of a tenant. Mailroom gives a new Mail Tenant low limits on its domains, accounts, groups, mailing lists, disk and daily sending, and raises them as the tenant ages. Suite Cloud creates the Mail Tenant with a default disk quota of 1 GB, which each new mail account and group takes, and with the client type `Suite Cloud`, which Mailroom's operators see on the tenant.
+**Suite Cloud owns** the status, title and contact email of a tenant. A change takes effect here at once, and then goes to Mailroom. Until Mailroom confirms it, Suite Cloud sends it again every five minutes, and **Mailroom Sync Error** shows why. Suite Cloud sends a status only when it changes here, so an edit does not resume a tenant that Mailroom's operators suspended. **Mailroom owns** the clusters and mail data. The **Total Disk Quota** of a Suite Tenant is the disk of its plan for all services, so Suite Cloud does not send it to Mailroom, where a disk quota is shared out among the mail accounts of a tenant. Suite counts mail and Drive against it together. Suite Cloud creates the Mail Tenant with the client type `Suite Cloud`, which Mailroom's operators see on the tenant, and with the limits in **Suite Cloud Settings > Mailroom > Mail Tenant Limits**:
+
+| Limit | Default | Meaning |
+| --- | --- | --- |
+| Max Mailboxes | 500 | Mail accounts. A tenant sends at most this many times the Max Daily Send Limit in a day |
+| Max Domains, Max Groups, Max Mailing Lists | 0 | 0 means unlimited |
+| Max Daily Send Limit | 1,000 | Recipients a day: the most an admin can give one mailbox |
+| Default Daily Send Limit | 1,000 | A new mailbox's limit, one of Mailroom's send limits. 0 leaves it to Mailroom |
+| Total Disk Quota (GB) | 0 | The mail disk of the tenant. 0 leaves the plan's disk to Suite |
+| Default Disk Quota (GB) | 50 | The disk of a new mailbox or group |
+| Raise Limits With Age | Off | On, Mailroom replaces these limits with its own, which start low and rise as the tenant ages |
+
+A change to these limits applies to new Mail Tenants only.
 
 ## Connect to Mailroom
 
-1. In Mailroom, set the **Tenant Mail Zone**. Then make a user with only the **Mailroom Client** role, and generate its API keys. After a move from Suite Cloud, use `suite-cloud@mailroom.internal`.
+1. In Mailroom, set the **Tenant Mail Zone**. Then make a user with only the **Mailroom Client** and **Mailroom Trusted Client** roles, and generate its API keys. Without the second role, Mailroom refuses the Total Disk Quota of a new Mail Tenant, so signups wait. After a move from Suite Cloud, use `suite-cloud@mailroom.internal`.
 2. In **Suite Cloud Settings > Mailroom**, enter the **Mailroom URL**, **Mailroom API Key** and **Mailroom API Secret**. Sites use this URL too, so they must be able to reach it. It must start with `https://`, except in developer mode.
 3. Save, and click **Mailroom > Test Mailroom Connection**. This also reads the Tenant Mail Zone. Suite Cloud reads it again every hour.
 4. In each Region, select the **Mail Region**. A blank one uses Mailroom's default cluster.

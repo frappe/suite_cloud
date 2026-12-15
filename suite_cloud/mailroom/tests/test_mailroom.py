@@ -103,11 +103,7 @@ class TestMailTenants(HostingFixtures, IntegrationTestCase):
         return frappe.db.get_value("Suite Tenant", self.tenant.name, "mail_sync_key")
 
     def test_a_mail_tenant_is_created_once(self) -> None:
-        # The disk of the plan is for every service, so it is not sent as the mail disk quota.
-        self.assertEqual(
-            (self.remote["reference"], self.remote["limits"]),
-            (self.tenant.name, {"default_disk_quota_gb": 1}),
-        )
+        self.assertEqual(self.remote["reference"], self.tenant.name)
         self.assertEqual(self.remote["client_type"], "Suite Cloud")
         self.assertEqual(
             (self.tenant.mail_tenant_status, self.tenant.jmap_url), ("Active", self.remote["jmap_url"])
@@ -116,6 +112,29 @@ class TestMailTenants(HostingFixtures, IntegrationTestCase):
         tenants.ensure_mail_tenant(self.tenant.name)
         self.assertEqual(self.mailroom.names(), [])  # a second create would replace the secret
         self.assertEqual(self.remote["secret"], secret)
+
+    def test_a_mail_tenant_gets_the_limits_of_the_settings(self) -> None:
+        for name, value in {
+            "max_accounts": 500,
+            "max_domains": 0,
+            "max_daily_send_limit": 1000,
+            "default_daily_send_limit": 0,  # not sent: the cluster's default
+            "max_disk_gb": 0,  # the plan's disk is for every service, and Suite counts them together
+            "default_disk_quota_gb": 50,
+            "raise_limits_with_age": 0,
+        }.items():
+            self.set_setting(f"mail_tenant_{name}", value)
+        other = self.make_hosted_tenant("limited.frappe.test")
+        tenants.ensure_mail_tenant(other.name)
+
+        remote = self.mailroom.tenants[frappe.db.get_value("Suite Tenant", other.name, "mail_tenant")]
+        self.assertLessEqual(
+            {"max_accounts": 500, "max_domains": 0, "max_daily_send_limit": 1000, "max_disk_gb": 0}.items(),
+            remote["limits"].items(),
+        )
+        self.assertEqual(remote["limits"]["default_disk_quota_gb"], 50)
+        self.assertNotIn("default_daily_send_limit", remote["limits"])
+        self.assertFalse(remote["raise_limits_with_age"])
 
     def test_the_tenant_is_locked_only_while_its_mail_tenant_is_created(self) -> None:
         other = self.make_hosted_tenant("locked.frappe.test")
