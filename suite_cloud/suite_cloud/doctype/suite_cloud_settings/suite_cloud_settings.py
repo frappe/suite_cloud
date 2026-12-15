@@ -6,7 +6,7 @@ import re
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import cint
+from frappe.utils import cint, flt
 
 from suite_cloud import mailroom
 from suite_cloud.mailroom import MailroomError
@@ -16,6 +16,17 @@ from suite_cloud.utils import clear_config_cache
 CENTRAL_CONNECTION_FIELDS = ("central_url", "central_team", "central_api_key", "central_api_secret")
 MAILROOM_CONNECTION_FIELDS = ("mailroom_url", "mailroom_api_key", "mailroom_api_secret")
 FLOCK_CONNECTION_FIELDS = ("flock_url", "flock_provisioner_token")
+# Mailroom's names of the limits of a new Mail Tenant; each is the field mail_tenant_<name> here.
+MAIL_TENANT_LIMITS = (
+    "max_domains",
+    "max_accounts",
+    "max_groups",
+    "max_mailing_lists",
+    "max_daily_send_limit",
+    "default_daily_send_limit",
+    "max_disk_gb",
+    "default_disk_quota_gb",
+)
 
 
 class SuiteCloudSettings(Document):
@@ -47,6 +58,15 @@ class SuiteCloudSettings(Document):
         flock_environment: DF.Data | None
         flock_provisioner_token: DF.Password | None
         flock_url: DF.Data | None
+        mail_tenant_default_daily_send_limit: DF.Int
+        mail_tenant_default_disk_quota_gb: DF.Float
+        mail_tenant_max_accounts: DF.Int
+        mail_tenant_max_daily_send_limit: DF.Int
+        mail_tenant_max_disk_gb: DF.Float
+        mail_tenant_max_domains: DF.Int
+        mail_tenant_max_groups: DF.Int
+        mail_tenant_max_mailing_lists: DF.Int
+        mail_tenant_raise_limits_with_age: DF.Check
         mailroom_api_key: DF.Data | None
         mailroom_api_secret: DF.Password | None
         mailroom_url: DF.Data | None
@@ -69,6 +89,7 @@ class SuiteCloudSettings(Document):
         if self.public_url:
             self.public_url = self.public_url.strip().rstrip("/")
         self.validate_mailroom()
+        self.validate_mail_tenant_limits()
         self.validate_flock()
         self.validate_tenant_email_accounts()
         self.validate_hosting()
@@ -85,6 +106,32 @@ class SuiteCloudSettings(Document):
         if self.has_value_changed("mailroom_url") and self.mailroom_url:
             if not self.mailroom_url.startswith("https://") and not frappe.conf.developer_mode:
                 frappe.throw(_("The Mailroom URL must start with https://."))
+
+    def validate_mail_tenant_limits(self) -> None:
+        """Mailroom refuses these too, but only when a tenant signs up."""
+
+        for name in MAIL_TENANT_LIMITS:
+            if flt(self.get(f"mail_tenant_{name}")) < 0:
+                label = _(self.meta.get_label(f"mail_tenant_{name}"))
+                frappe.throw(_("{0} cannot be negative; 0 means unlimited.").format(label))
+        limits = self.mail_tenant_limits
+        if 0 < limits["max_daily_send_limit"] < limits.get("default_daily_send_limit", 0):
+            frappe.throw(_("The Default Daily Send Limit cannot be above the Max Daily Send Limit."))
+        if 0 < limits["max_disk_gb"] < limits["default_disk_quota_gb"]:
+            frappe.throw(_("The Default Disk Quota cannot be above the Total Disk Quota."))
+
+    @property
+    def mail_tenant_limits(self) -> dict:
+        """The limits of a new Mail Tenant, by Mailroom's names. A Default Daily Send Limit of 0
+        is not sent, so the tenant gets its cluster's default."""
+
+        limits = {
+            name: (flt if name.endswith("_gb") else cint)(self.get(f"mail_tenant_{name}"))
+            for name in MAIL_TENANT_LIMITS
+        }
+        if not limits["default_daily_send_limit"]:
+            del limits["default_daily_send_limit"]
+        return limits
 
     def validate_flock(self) -> None:
         """The provisioner token and the tenants' Flock secrets travel to this address."""
