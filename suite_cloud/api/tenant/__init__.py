@@ -248,6 +248,14 @@ def get_meet_settings() -> dict:
     return current_tenant().get_meet_settings()
 
 
+@frappe.whitelist(methods=["GET"])
+@tenant_api
+def get_inference_settings() -> dict:
+    """What the tenant's site needs for shared AI inference (Grove URL, API key, and models)."""
+
+    return current_tenant().get_inference_settings()
+
+
 @frappe.whitelist(methods=["PATCH"])
 @tenant_api
 def update_tenant_profile(title: str | None = None, contact_email: str | None = None) -> dict:

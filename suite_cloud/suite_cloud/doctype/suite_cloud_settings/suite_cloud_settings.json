@@ -68,7 +68,14 @@
   "flock_url",
   "flock_environment",
   "column_break_flock",
-  "flock_provisioner_token"
+  "flock_provisioner_token",
+  "inference_tab",
+  "inference_base_url",
+  "inference_model",
+  "inference_models_json",
+  "column_break_inference",
+  "inference_api_key",
+  "inference_max_context_tokens"
  ],
  "fields": [
   {
@@ -473,6 +480,48 @@
    "fieldname": "mail_tenant_default_disk_quota_gb",
    "fieldtype": "Float",
    "label": "Default Disk Quota (GB)"
+  },
+  {
+   "fieldname": "inference_tab",
+   "fieldtype": "Tab Break",
+   "label": "Inference"
+  },
+  {
+   "description": "OpenAI-compatible base URL (e.g. https://inference.staging.frappe.cloud/openai/v1) shared with tenant sites.",
+   "fieldname": "inference_base_url",
+   "fieldtype": "Data",
+   "label": "Inference Base URL",
+   "options": "URL"
+  },
+  {
+   "description": "Default model identifier for Suite AI tasks (e.g. openai/gpt-6-luna).",
+   "fieldname": "inference_model",
+   "fieldtype": "Data",
+   "label": "Default Model"
+  },
+  {
+   "description": "Optional JSON map of per-task model overrides, e.g. {\"meet_summary\": \"openai/gpt-6-luna\"}.",
+   "fieldname": "inference_models_json",
+   "fieldtype": "Code",
+   "label": "Task Model Overrides",
+   "options": "JSON"
+  },
+  {
+   "fieldname": "column_break_inference",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Default Grove / inference API key used when a tenant has no dedicated key.",
+   "fieldname": "inference_api_key",
+   "fieldtype": "Password",
+   "label": "Default API Key"
+  },
+  {
+   "default": "32000",
+   "description": "Context window token budget advertised to tenant sites.",
+   "fieldname": "inference_max_context_tokens",
+   "fieldtype": "Int",
+   "label": "Max Context Tokens"
   }
  ],
  "index_web_pages_for_search": 1,
