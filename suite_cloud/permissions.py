@@ -8,6 +8,7 @@ see everything.
 
 import frappe
 from frappe import _
+from frappe.utils import get_email_address
 
 TENANT_ROLE = "Suite Tenant"
 
@@ -56,9 +57,20 @@ def has_tenant_document_permission(doc, ptype: str | None = None, user: str | No
     return is_operator(user) or doc.tenant in owned_tenants(user)
 
 
+def user_display(user: str) -> str:
+    """Text shown to a person: the id for Administrator and Guest, otherwise the address.
+
+    ``get_email_address("")`` is the session user's address, so an empty id stays empty.
+    """
+
+    if not user or user in frappe.STANDARD_USERS:
+        return user
+    return get_email_address(user) or user
+
+
 def assert_can_own(user: str) -> None:
     if not frappe.db.exists("Has Role", {"parent": user, "role": TENANT_ROLE}):
-        frappe.throw(_("{0} needs the {1} role to own a tenant.").format(user, TENANT_ROLE))
+        frappe.throw(_("{0} needs the {1} role to own a tenant.").format(user_display(user), TENANT_ROLE))
 
 
 def keep_owner_role(doc, method: str | None = None) -> None:
@@ -67,4 +79,8 @@ def keep_owner_role(doc, method: str | None = None) -> None:
     if TENANT_ROLE in {row.role for row in doc.roles}:
         return
     if frappe.db.exists("Suite Tenant", {"user": doc.name}):
-        frappe.throw(_("{0} owns a Suite Tenant and must keep the {1} role.").format(doc.name, TENANT_ROLE))
+        frappe.throw(
+            _("{0} owns a Suite Tenant and must keep the {1} role.").format(
+                user_display(doc.name), TENANT_ROLE
+            )
+        )
