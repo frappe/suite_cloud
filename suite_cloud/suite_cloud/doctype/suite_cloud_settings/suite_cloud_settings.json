@@ -68,7 +68,11 @@
   "flock_url",
   "flock_environment",
   "column_break_flock",
-  "flock_provisioner_token"
+  "flock_provisioner_token",
+  "inference_tab",
+  "inference_base_url",
+  "column_break_inference",
+  "inference_api_key"
  ],
  "fields": [
   {
@@ -473,6 +477,28 @@
    "fieldname": "mail_tenant_default_disk_quota_gb",
    "fieldtype": "Float",
    "label": "Default Disk Quota (GB)"
+  },
+  {
+   "fieldname": "inference_tab",
+   "fieldtype": "Tab Break",
+   "label": "Inference"
+  },
+  {
+   "description": "OpenAI-compatible base URL (e.g. https://inference.staging.frappe.cloud/openai/v1) shared with tenant sites.",
+   "fieldname": "inference_base_url",
+   "fieldtype": "Data",
+   "label": "Inference Base URL",
+   "options": "URL"
+  },
+  {
+   "fieldname": "column_break_inference",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Default Grove / inference API key used when a tenant has no dedicated key.",
+   "fieldname": "inference_api_key",
+   "fieldtype": "Password",
+   "label": "Default API Key"
   }
  ],
  "index_web_pages_for_search": 1,

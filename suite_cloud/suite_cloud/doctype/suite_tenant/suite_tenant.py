@@ -31,6 +31,12 @@ class MeetNotConfiguredError(frappe.ValidationError):
     http_status_code = 422
 
 
+class InferenceNotConfiguredError(frappe.ValidationError):
+    """Inference is not configured for this tenant."""
+
+    http_status_code = 422
+
+
 class SuiteTenant(Document):
     # begin: auto-generated types
     # This code is auto-generated. Do not modify anything in this block.
@@ -276,6 +282,29 @@ class SuiteTenant(Document):
             "flock_url": get_config("flock_url"),
             "flock_project": self.flock_project,
             "flock_secret": self.get_password("flock_secret"),
+        }
+
+    def get_inference_settings(self) -> dict:
+        """What the tenant's site needs to authenticate to shared OpenAI-compatible inference."""
+        settings = frappe.get_cached_doc("Suite Cloud Settings")
+        base_url = (settings.get("inference_base_url") or "").strip().rstrip("/")
+        api_key = (
+            self.get_password("inference_api_key", raise_exception=False)
+            if self.get("inference_api_key")
+            else None
+        ) or (
+            settings.get_password("inference_api_key", raise_exception=False)
+            if settings.get("inference_api_key")
+            else None
+        )
+        if not (base_url and api_key):
+            frappe.throw(
+                _("Inference is not configured for tenant {0}.").format(self.name),
+                InferenceNotConfiguredError,
+            )
+        return {
+            "base_url": base_url,
+            "api_key": api_key,
         }
 
     def assert_meet_configured(self) -> None:

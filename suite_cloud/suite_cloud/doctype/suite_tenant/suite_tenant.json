@@ -34,7 +34,9 @@
   "column_break_meet",
   "flock_secret",
   "flock_sync_error",
-  "flock_sync_key"
+  "flock_sync_key",
+  "inference_tab",
+  "inference_api_key"
  ],
  "fields": [
   {
@@ -283,6 +285,19 @@
    "no_copy": 1,
    "permlevel": 1,
    "read_only": 1
+  },
+  {
+   "fieldname": "inference_tab",
+   "fieldtype": "Tab Break",
+   "label": "Inference"
+  },
+  {
+   "description": "Optional per-tenant Grove / inference API key. Falls back to Suite Cloud Settings when blank.",
+   "fieldname": "inference_api_key",
+   "fieldtype": "Password",
+   "label": "Inference API Key",
+   "no_copy": 1,
+   "permlevel": 1
   }
  ],
  "index_web_pages_for_search": 1,
