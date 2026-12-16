@@ -64,7 +64,7 @@ class TestInferenceSettings(unittest.TestCase):
     def test_raises_when_incomplete(self):
         import frappe
 
-        frappe.local.flags = frappe._dict()
+        frappe.local.flags = frappe._dict(mute_messages=True)
         frappe.local.message_log = []
         with (
             mock.patch("frappe.get_cached_doc", return_value=_fake_settings(api_key=None)),
