@@ -62,6 +62,10 @@ class TestInferenceSettings(unittest.TestCase):
         self.assertEqual(out["models"], {})
 
     def test_raises_when_incomplete(self):
+        import frappe
+
+        frappe.local.flags = frappe._dict()
+        frappe.local.message_log = []
         with (
             mock.patch("frappe.get_cached_doc", return_value=_fake_settings(api_key=None)),
             mock.patch(
