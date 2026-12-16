@@ -37,12 +37,10 @@ class IntegrationTestSuiteTenant(HostingFixtures, IntegrationTestCase):
         *,
         base_url: str = "",
         api_key: str = "",
-        max_context_tokens: int = 32000,
     ) -> None:
         settings = frappe.get_single("Suite Cloud Settings")
         settings.inference_base_url = base_url
         settings.inference_api_key = api_key
-        settings.inference_max_context_tokens = max_context_tokens
         settings.save(ignore_permissions=True)
         clear_config_cache()
 
@@ -57,7 +55,6 @@ class IntegrationTestSuiteTenant(HostingFixtures, IntegrationTestCase):
         self._set_inference_settings(
             base_url="https://inference.staging.frappe.cloud/openai/v1/",
             api_key="global-grove-key",
-            max_context_tokens=64000,
         )
         self._act_as(self.tenant)
         self.assertEqual(
@@ -65,7 +62,6 @@ class IntegrationTestSuiteTenant(HostingFixtures, IntegrationTestCase):
             {
                 "base_url": "https://inference.staging.frappe.cloud/openai/v1",
                 "api_key": "global-grove-key",
-                "max_context_tokens": 64000,
             },
         )
 

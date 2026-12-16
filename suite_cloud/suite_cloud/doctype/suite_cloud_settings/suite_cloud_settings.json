@@ -71,7 +71,6 @@
   "flock_provisioner_token",
   "inference_tab",
   "inference_base_url",
-  "inference_max_context_tokens",
   "column_break_inference",
   "inference_api_key"
  ],
@@ -490,13 +489,6 @@
    "fieldtype": "Data",
    "label": "Inference Base URL",
    "options": "URL"
-  },
-  {
-   "default": "32000",
-   "description": "Context window token budget advertised to tenant sites.",
-   "fieldname": "inference_max_context_tokens",
-   "fieldtype": "Int",
-   "label": "Max Context Tokens"
   },
   {
    "fieldname": "column_break_inference",

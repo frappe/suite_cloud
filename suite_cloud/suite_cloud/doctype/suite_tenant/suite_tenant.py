@@ -305,7 +305,6 @@ class SuiteTenant(Document):
         return {
             "base_url": base_url,
             "api_key": api_key,
-            "max_context_tokens": int(settings.get("inference_max_context_tokens") or 32000),
         }
 
     def assert_meet_configured(self) -> None:
