@@ -36,16 +36,12 @@ class IntegrationTestSuiteTenant(HostingFixtures, IntegrationTestCase):
         self,
         *,
         base_url: str = "",
-        model: str = "",
         api_key: str = "",
-        models_json: str = "",
         max_context_tokens: int = 32000,
     ) -> None:
         settings = frappe.get_single("Suite Cloud Settings")
         settings.inference_base_url = base_url
-        settings.inference_model = model
         settings.inference_api_key = api_key
-        settings.inference_models_json = models_json
         settings.inference_max_context_tokens = max_context_tokens
         settings.save(ignore_permissions=True)
         clear_config_cache()
@@ -60,9 +56,7 @@ class IntegrationTestSuiteTenant(HostingFixtures, IntegrationTestCase):
     def test_get_inference_settings_falls_back_to_global_and_prefers_tenant_key(self) -> None:
         self._set_inference_settings(
             base_url="https://inference.staging.frappe.cloud/openai/v1/",
-            model="openai/gpt-6-luna",
             api_key="global-grove-key",
-            models_json='{"meet_summary": "openai/gpt-6-sol"}',
             max_context_tokens=64000,
         )
         self._act_as(self.tenant)
@@ -71,8 +65,6 @@ class IntegrationTestSuiteTenant(HostingFixtures, IntegrationTestCase):
             {
                 "base_url": "https://inference.staging.frappe.cloud/openai/v1",
                 "api_key": "global-grove-key",
-                "model": "openai/gpt-6-luna",
-                "models": {"meet_summary": "openai/gpt-6-sol"},
                 "max_context_tokens": 64000,
             },
         )

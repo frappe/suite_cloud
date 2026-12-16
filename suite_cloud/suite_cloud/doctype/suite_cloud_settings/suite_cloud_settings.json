@@ -71,11 +71,9 @@
   "flock_provisioner_token",
   "inference_tab",
   "inference_base_url",
-  "inference_model",
-  "inference_models_json",
+  "inference_max_context_tokens",
   "column_break_inference",
-  "inference_api_key",
-  "inference_max_context_tokens"
+  "inference_api_key"
  ],
  "fields": [
   {
@@ -494,17 +492,11 @@
    "options": "URL"
   },
   {
-   "description": "Default model identifier for Suite AI tasks (e.g. openai/gpt-6-luna).",
-   "fieldname": "inference_model",
-   "fieldtype": "Data",
-   "label": "Default Model"
-  },
-  {
-   "description": "Optional JSON map of per-task model overrides, e.g. {\"meet_summary\": \"openai/gpt-6-luna\"}.",
-   "fieldname": "inference_models_json",
-   "fieldtype": "Code",
-   "label": "Task Model Overrides",
-   "options": "JSON"
+   "default": "32000",
+   "description": "Context window token budget advertised to tenant sites.",
+   "fieldname": "inference_max_context_tokens",
+   "fieldtype": "Int",
+   "label": "Max Context Tokens"
   },
   {
    "fieldname": "column_break_inference",
@@ -515,13 +507,6 @@
    "fieldname": "inference_api_key",
    "fieldtype": "Password",
    "label": "Default API Key"
-  },
-  {
-   "default": "32000",
-   "description": "Context window token budget advertised to tenant sites.",
-   "fieldname": "inference_max_context_tokens",
-   "fieldtype": "Int",
-   "label": "Max Context Tokens"
   }
  ],
  "index_web_pages_for_search": 1,

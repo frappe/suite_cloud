@@ -37,8 +37,6 @@ CONFIG_KEYS = (
     "site_dns_zone",
     "tenant_mail_zone",
     "inference_base_url",
-    "inference_model",
-    "inference_models_json",
     "inference_max_context_tokens",
 )
 

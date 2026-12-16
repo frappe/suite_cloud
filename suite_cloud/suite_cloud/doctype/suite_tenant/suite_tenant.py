@@ -285,12 +285,9 @@ class SuiteTenant(Document):
         }
 
     def get_inference_settings(self) -> dict:
-        """What the tenant's site needs for shared OpenAI-compatible inference (e.g. Grove)."""
-        import json
-
+        """What the tenant's site needs to authenticate to shared OpenAI-compatible inference."""
         settings = frappe.get_cached_doc("Suite Cloud Settings")
         base_url = (settings.get("inference_base_url") or "").strip().rstrip("/")
-        model = (settings.get("inference_model") or "").strip()
         api_key = (
             self.get_password("inference_api_key", raise_exception=False)
             if self.get("inference_api_key")
@@ -300,25 +297,14 @@ class SuiteTenant(Document):
             if settings.get("inference_api_key")
             else None
         )
-        if not (base_url and api_key and model):
+        if not (base_url and api_key):
             frappe.throw(
                 _("Inference is not configured for tenant {0}.").format(self.name),
                 InferenceNotConfiguredError,
             )
-        models = {}
-        raw_models = settings.get("inference_models_json")
-        if raw_models:
-            try:
-                parsed = json.loads(raw_models) if isinstance(raw_models, str) else raw_models
-                if isinstance(parsed, dict):
-                    models = {str(k): str(v) for k, v in parsed.items() if k and v}
-            except ValueError:
-                pass
         return {
             "base_url": base_url,
             "api_key": api_key,
-            "model": model,
-            "models": models,
             "max_context_tokens": int(settings.get("inference_max_context_tokens") or 32000),
         }
 
