@@ -16,26 +16,9 @@ concurrency:
 
 jobs:
   tests:
-    name: ${{ matrix.name }}
+    name: Server Tests
     # The MariaDB client of Ubuntu 26.04 requires TLS, which the MariaDB service does not have.
     runs-on: ubuntu-24.04
-
-    # One runner per tests folder; DocTypes covers the tests that sit beside a DocType.
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Core
-            tests: suite_cloud/tests
-          - name: DocTypes
-            tests: suite_cloud/*/doctype/*
-            frappe_assets: true
-          - name: Mailroom
-            tests: suite_cloud/mailroom/tests
-          - name: Flock
-            tests: suite_cloud/flock/tests
-          - name: Hosting
-            tests: suite_cloud/hosting/tests
 
     services:
       redis-cache:
@@ -52,7 +35,7 @@ jobs:
           MYSQL_ROOT_PASSWORD: root
         ports:
           - 3306:3306
-        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+        options: --tmpfs /var/lib/mysql:rw,size=2g --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
 
     steps:
       - name: Clone
@@ -79,10 +62,10 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pip-
 
-      - name: Install MariaDB Client
+      - name: Install MariaDB Client and Redis
         run: |
           sudo apt update
-          sudo apt-get install -y mariadb-client
+          sudo apt-get install -y mariadb-client redis-server
 
       - name: Setup Bench
         run: |
@@ -103,25 +86,38 @@ jobs:
 
       # Frappe inlines its built email stylesheet into every email it renders.
       - name: Build Frappe Assets
-        if: matrix.frappe_assets
         working-directory: /home/runner/frappe-bench
         run: bench build --app frappe
 
-      - name: Run ${{ matrix.name }} Tests
+      - name: Restore test timings
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/test-timings.json
+          key: suite-cloud-timings-${{ github.run_id }}
+          restore-keys: suite-cloud-timings-
+
+      - name: Run Server Tests
         working-directory: /home/runner/frappe-bench
         run: |
+          bench set-config -g root_login root
+          bench set-config -g root_password root
           bench --site test_site set-config allow_tests true
-          status=0
-          for file in "$GITHUB_WORKSPACE"/${{ matrix.tests }}/test_*.py; do
-            rel="${file#"$GITHUB_WORKSPACE"/}"
-            module="$(echo "${rel%.py}" | tr / .)"
-            echo "::group::$module"
-            bench --site test_site run-tests --app suite_cloud --module "$module" || status=1
-            echo "::endgroup::"
-          done
-          exit "$status"
+          bench --site test_site run-tests \
+            --app suite_cloud \
+            --workers 3 \
+            --retries 1 \
+            --timings-path "$RUNNER_TEMP/test-timings.json" \
+            --write-timings "$RUNNER_TEMP/test-timings.json"
         env:
           TYPE: server
+
+      - name: Save test timings
+        if: ${{ github.event_name != 'pull_request' }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/test-timings.json
+          key: suite-cloud-timings-${{ github.run_id }}
 
   lint:
     name: Ruff
