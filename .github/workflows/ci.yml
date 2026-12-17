@@ -16,112 +16,195 @@ concurrency:
 
 jobs:
   tests:
-    name: ${{ matrix.name }}
-    # The MariaDB client of Ubuntu 26.04 requires TLS, which the MariaDB service does not have.
-    runs-on: ubuntu-24.04
-
-    # One runner per tests folder; DocTypes covers the tests that sit beside a DocType.
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Core
-            tests: suite_cloud/tests
-          - name: DocTypes
-            tests: suite_cloud/*/doctype/*
-            frappe_assets: true
-          - name: Mailroom
-            tests: suite_cloud/mailroom/tests
-          - name: Flock
-            tests: suite_cloud/flock/tests
-          - name: Hosting
-            tests: suite_cloud/hosting/tests
+    name: Server Tests
+    runs-on: ubuntu-latest
 
     services:
-      redis-cache:
-        image: redis:alpine
-        ports:
-          - 13000:6379
-      redis-queue:
-        image: redis:alpine
-        ports:
-          - 11000:6379
       mariadb:
-        image: mariadb:10.6
+        image: mariadb:11.8
         env:
-          MYSQL_ROOT_PASSWORD: root
+          MARIADB_ROOT_PASSWORD: root
         ports:
           - 3306:3306
-        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+        options: --tmpfs /var/lib/mysql:rw,size=2g --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
 
     steps:
       - name: Clone
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
+      - parallel:
+          - name: Setup Python
+            uses: actions/setup-python@v6
+            with:
+              python-version: "3.14"
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          check-latest: true
+          - name: Setup Node
+            uses: actions/setup-node@v4
+            with:
+              node-version: 24
 
-      - name: Cache pip
-        uses: actions/cache@v4
+          - name: Install MariaDB Client and Redis
+            run: |
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq mariadb-client redis-server libmariadb3
+
+      - name: Compute cache keys
+        id: cache-keys
+        run: |
+          py_ver=$(python -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}')")
+          frappe_sha=$(git ls-remote https://github.com/frappe/frappe.git refs/heads/develop | awk '{print substr($1, 1, 12)}')
+          schema_hash=$(git ls-files -s -- 'suite_cloud/**/doctype/**/*.json' 'suite_cloud/patches.txt' 'suite_cloud/hooks.py' | sha256sum | awk '{print substr($1, 1, 16)}')
+          deps_hash=$(sha256sum pyproject.toml | awk '{print substr($1, 1, 16)}')
+          echo "bench_key=suite-cloud-bench-v1-${{ runner.os }}-py${py_ver}-${frappe_sha}-${deps_hash}" >> "$GITHUB_OUTPUT"
+          echo "site_key=suite-cloud-site-v1-${{ runner.os }}-${frappe_sha}-${schema_hash}" >> "$GITHUB_OUTPUT"
+
+      - parallel:
+          - name: Restore Pilot bench cache
+            id: bench-cache
+            uses: actions/cache/restore@v4
+            with:
+              path: |
+                /home/runner/pilot
+                ~/.local/share/uv/python
+                ~/.local/bin/uv
+              key: ${{ steps.cache-keys.outputs.bench_key }}
+
+          - name: Restore uv/pip cache
+            uses: actions/cache@v4
+            with:
+              path: |
+                ~/.cache/pip
+                ~/.cache/uv
+              key: ${{ runner.os }}-uv-pip-${{ hashFiles('**/*requirements.txt', '**/pyproject.toml') }}
+              restore-keys: |
+                ${{ runner.os }}-uv-pip-
+
+          - name: Restore site snapshot cache
+            id: site-cache
+            uses: actions/cache/restore@v4
+            with:
+              path: /home/runner/.cache/suite-cloud-mariadb-site
+              key: ${{ steps.cache-keys.outputs.site_key }}
+
+          - name: Restore test timings
+            uses: actions/cache/restore@v4
+            with:
+              path: ${{ runner.temp }}/test-timings.json
+              key: suite-cloud-timings-${{ github.run_id }}
+              restore-keys: suite-cloud-timings-
+
+      - name: Prepare Pilot bench
+        env:
+          BENCH_HIT: ${{ steps.bench-cache.outputs.cache-hit }}
+        run: |
+          export PATH="$HOME/pilot/bin:$HOME/.local/bin:$PATH"
+          printf '%s\n' "$HOME/pilot/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
+          bench_dir="$HOME/pilot/benches/frappe-bench"
+
+          if [ "$BENCH_HIT" = "true" ] && [ -x "$bench_dir/env/bin/python" ] && [ -d "$bench_dir/apps/suite_cloud" ]; then
+            cd "$bench_dir"
+            git -C apps/suite_cloud fetch --no-tags --depth 1 "$GITHUB_WORKSPACE" HEAD
+            git -C apps/suite_cloud checkout -f FETCH_HEAD
+            git -C apps/suite_cloud clean -fdx
+            command -v uv >/dev/null 2>&1 || curl -LsSf https://astral.sh/uv/install.sh | sh
+          else
+            curl -fsSL https://raw.githubusercontent.com/frappe/pilot/develop/install.sh | sh -s -- --ci
+            pilot new frappe-bench --frappe-branch develop
+            pilot -b frappe-bench set-bench-config python 3.14
+            pilot -b frappe-bench set-bench-config watch_apps_js false
+            pilot -b frappe-bench set-bench-config admin_allow_site_to_pilot_communication false
+            pilot -b frappe-bench set-bench-config mariadb_existing true
+            pilot -b frappe-bench set-bench-config mariadb_host 127.0.0.1
+            pilot -b frappe-bench set-bench-config mariadb_port 3306
+            pilot -b frappe-bench set-bench-config mariadb_admin_user root
+            pilot -b frappe-bench set-bench-config mariadb_password root
+            pilot -b frappe-bench init --skip-frontend
+            cd "$bench_dir"
+            uv pip install --python env/bin/python -e "apps/frappe[test]"
+            pilot get-app "$GITHUB_WORKSPACE" --branch "$GITHUB_SHA" --skip-assets
+            # Frappe inlines its built email stylesheet into every email it renders.
+            pilot build --apps frappe
+          fi
+
+          printf '[client]\nskip-ssl\n' > "$HOME/.my.cnf"
+          mariadb -h 127.0.0.1 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'; SET GLOBAL collation_server = 'utf8mb4_unicode_ci'; SET GLOBAL innodb_snapshot_isolation = OFF; SET GLOBAL innodb_flush_log_at_trx_commit = 0; SET GLOBAL sync_binlog = 0; SET GLOBAL innodb_buffer_pool_size = 536870912; SET GLOBAL table_open_cache = 4000; SET GLOBAL innodb_adaptive_hash_index = OFF; SET GLOBAL innodb_stats_on_metadata = OFF"
+
+      - name: Save Pilot bench cache
+        if: steps.bench-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
         with:
           path: |
-            ~/.cache/pip
-            ~/.cache/uv
-          key: ${{ runner.os }}-pip-${{ hashFiles('**/pyproject.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-
+            /home/runner/pilot
+            ~/.local/share/uv/python
+            ~/.local/bin/uv
+          key: ${{ steps.cache-keys.outputs.bench_key }}
 
-      - name: Install MariaDB Client
-        run: |
-          sudo apt update
-          sudo apt-get install -y mariadb-client
-
-      - name: Setup Bench
-        run: |
-          pip install frappe-bench
-          bench init --skip-redis-config-generation --skip-assets --python "$(which python)" ~/frappe-bench
-          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
-          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
-
-      - name: Install Suite Cloud
-        working-directory: /home/runner/frappe-bench
-        run: |
-          bench get-app suite_cloud "$GITHUB_WORKSPACE" --skip-assets
-          bench setup requirements --dev
-          bench new-site --db-root-password root --admin-password admin test_site
-          bench --site test_site install-app suite_cloud
+      - name: Create site
+        working-directory: /home/runner/pilot/benches/frappe-bench
         env:
-          CI: "Yes"
-
-      # Frappe inlines its built email stylesheet into every email it renders.
-      - name: Build Frappe Assets
-        if: matrix.frappe_assets
-        working-directory: /home/runner/frappe-bench
-        run: bench build --app frappe
-
-      - name: Run ${{ matrix.name }} Tests
-        working-directory: /home/runner/frappe-bench
+          SITE_HIT: ${{ steps.site-cache.outputs.cache-hit }}
         run: |
-          bench --site test_site set-config allow_tests true
-          status=0
-          for file in "$GITHUB_WORKSPACE"/${{ matrix.tests }}/test_*.py; do
-            rel="${file#"$GITHUB_WORKSPACE"/}"
-            module="$(echo "${rel%.py}" | tr / .)"
-            echo "::group::$module"
-            bench --site test_site run-tests --app suite_cloud --module "$module" || status=1
-            echo "::endgroup::"
-          done
-          exit "$status"
+          jq '. + {root_login: "root", root_password: "root"}' \
+            sites/common_site_config.json > "$RUNNER_TEMP/common_site_config.json"
+          mv "$RUNNER_TEMP/common_site_config.json" sites/common_site_config.json
+
+          pilot start > "$RUNNER_TEMP/pilot.log" 2>&1 &
+          curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 \
+            http://127.0.0.1:7000/api/v1/health
+
+          if [ "$SITE_HIT" = "true" ] && [ -f /home/runner/.cache/suite-cloud-mariadb-site/dump.sql ] && [ -d /home/runner/.cache/suite-cloud-mariadb-site/test_site ]; then
+            rm -rf sites/test_site
+            cp -a /home/runner/.cache/suite-cloud-mariadb-site/test_site sites/test_site
+            db_name=$(jq -r '.db_name' sites/test_site/site_config.json)
+            db_pass=$(jq -r '.db_password' sites/test_site/site_config.json)
+            mariadb -h 127.0.0.1 -u root -proot -e "CREATE DATABASE IF NOT EXISTS \`${db_name}\`; CREATE USER IF NOT EXISTS '${db_name}'@'%' IDENTIFIED BY '${db_pass}'; GRANT ALL PRIVILEGES ON \`${db_name}\`.* TO '${db_name}'@'%'; FLUSH PRIVILEGES;"
+            mariadb -h 127.0.0.1 -u root -proot "$db_name" < /home/runner/.cache/suite-cloud-mariadb-site/dump.sql
+            pilot frappe --site test_site migrate
+          else
+            pilot new-site test_site --admin-password admin --apps suite_cloud --skip-assets
+            jq '. + {allow_tests: true}' sites/test_site/site_config.json > "$RUNNER_TEMP/site_config.json"
+            mv "$RUNNER_TEMP/site_config.json" sites/test_site/site_config.json
+            db_name=$(jq -r '.db_name' sites/test_site/site_config.json)
+            rm -rf /home/runner/.cache/suite-cloud-mariadb-site
+            mkdir -p /home/runner/.cache/suite-cloud-mariadb-site
+            cp -a sites/test_site /home/runner/.cache/suite-cloud-mariadb-site/test_site
+            mariadb-dump -h 127.0.0.1 -u root -proot --single-transaction "$db_name" > /home/runner/.cache/suite-cloud-mariadb-site/dump.sql
+          fi
+
+      - name: Save site snapshot cache
+        if: steps.site-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/.cache/suite-cloud-mariadb-site
+          key: ${{ steps.cache-keys.outputs.site_key }}
+
+      - name: Run Server Tests
+        working-directory: /home/runner/pilot/benches/frappe-bench
+        run: |
+          pilot frappe --site test_site run-tests \
+            --app suite_cloud \
+            --workers 3 \
+            --retries 1 \
+            --timings-path "$RUNNER_TEMP/test-timings.json" \
+            --write-timings "$RUNNER_TEMP/test-timings.json"
         env:
           TYPE: server
+
+      - name: Save test timings
+        if: ${{ github.event_name != 'pull_request' }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/test-timings.json
+          key: suite-cloud-timings-${{ github.run_id }}
+
+      - name: Show Pilot output
+        if: ${{ failure() }}
+        run: cat "$RUNNER_TEMP/pilot.log" || true
+
+      - name: Stop Pilot
+        if: ${{ always() }}
+        run: ~/pilot/bin/pilot -b frappe-bench stop || true
 
   lint:
     name: Ruff
