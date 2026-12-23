@@ -99,7 +99,6 @@ class CentralClient:
         except CentralRejectedError as refusal:
             if refusal.code != "PermissionError":
                 raise
-            # A Central without frappe/central#1363 takes only GET, and refuses the POST like a missing permission.
             try:
                 return self.get(method, **arguments)["url"]
             except CentralRejectedError:
