@@ -101,8 +101,8 @@ class CentralClient:
                 raise
             try:
                 return self.get(method, **arguments)["url"]
-            except CentralRejectedError:
-                raise refusal from None
+            except CentralRejectedError as error:
+                raise (refusal if error.code == "PermissionError" else error) from None
 
     # --- transport ----------------------------------------------------------------
 
