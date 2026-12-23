@@ -93,16 +93,7 @@ class CentralClient:
     def get_bench_link(self, resource_id: str) -> str:
         """``<gateway>/?sid=<bench token>``, valid for an hour."""
 
-        method, arguments = "central.api.sso.get_bench_link", {"server": resource_id, "team": self.team}
-        try:
-            return self.post(method, **arguments)["url"]
-        except CentralRejectedError as refusal:
-            if refusal.code != "PermissionError":
-                raise
-            try:
-                return self.get(method, **arguments)["url"]
-            except CentralRejectedError as error:
-                raise (refusal if error.code == "PermissionError" else error) from None
+        return self.post("central.api.sso.get_bench_link", server=resource_id, team=self.team)["url"]
 
     # --- transport ----------------------------------------------------------------
 
