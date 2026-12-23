@@ -93,7 +93,17 @@ class CentralClient:
     def get_bench_link(self, resource_id: str) -> str:
         """``<gateway>/?sid=<bench token>``, valid for an hour."""
 
-        return self.get("central.api.sso.get_bench_link", server=resource_id, team=self.team)["url"]
+        method, arguments = "central.api.sso.get_bench_link", {"server": resource_id, "team": self.team}
+        try:
+            return self.post(method, **arguments)["url"]
+        except CentralRejectedError as refusal:
+            if refusal.code != "PermissionError":
+                raise
+            # A Central without frappe/central#1363 takes only GET, and refuses the POST like a missing permission.
+            try:
+                return self.get(method, **arguments)["url"]
+            except CentralRejectedError:
+                raise refusal from None
 
     # --- transport ----------------------------------------------------------------
 
