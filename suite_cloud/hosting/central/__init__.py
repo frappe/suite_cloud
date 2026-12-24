@@ -93,7 +93,7 @@ class CentralClient:
     def get_bench_link(self, resource_id: str) -> str:
         """``<gateway>/?sid=<bench token>``, valid for an hour."""
 
-        return self.get("central.api.sso.get_bench_link", server=resource_id, team=self.team)["url"]
+        return self.post("central.api.sso.get_bench_link", server=resource_id, team=self.team)["url"]
 
     # --- transport ----------------------------------------------------------------
 
